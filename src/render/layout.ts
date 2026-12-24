@@ -52,18 +52,12 @@ export function buildVillageLayout(): VillageLayout {
   addChalet('chalet_c', -27.2, 47.6, Math.PI + 0.05, 0.98)
   addChalet('chalet_a', 3.2, 48.2, Math.PI - 0.04, 1.02)
   addChalet('chalet_b', 29.4, 47.4, Math.PI + 0.07, 1)
-  addChalet('chalet_b', -59.2, -10, Math.PI / 2, 1)
-  addChalet('chalet_a', -59.4, 16.5, Math.PI / 2 + 0.05, 0.96)
-  addChalet('chalet_c', 59.3, 3.5, -Math.PI / 2, 1.03)
 
   pines.push(
     { x: -14.2, z: -46.8, rot: 0.35, scale: 0.96 },
     { x: 14.6, z: -47.1, rot: -0.28, scale: 1.04 },
     { x: -12.4, z: 47.2, rot: 0.18, scale: 0.94 },
     { x: 16.8, z: 47, rot: -0.4, scale: 1 },
-    { x: -58.2, z: 3.2, rot: 0.22, scale: 0.92 },
-    { x: 58.4, z: -12.4, rot: -0.16, scale: 0.98 },
-    { x: 58.1, z: 18.6, rot: 0.3, scale: 1.02 },
   )
 
   lamps.push(
@@ -71,14 +65,12 @@ export function buildVillageLayout(): VillageLayout {
     { x: 40.5, z: -36.6, rot: -0.2 },
     { x: -40.5, z: 36.6, rot: Math.PI - 0.2 },
     { x: 40.5, z: 36.6, rot: Math.PI + 0.2 },
-    { x: -44.8, z: -18, rot: Math.PI / 2 },
-    { x: 44.8, z: -18, rot: -Math.PI / 2 },
-    { x: -44.8, z: 18, rot: Math.PI / 2 },
-    { x: 44.8, z: 18, rot: -Math.PI / 2 },
+    { x: -44.8, z: 0, rot: Math.PI / 2 },
+    { x: 44.8, z: 0, rot: -Math.PI / 2 },
   )
 
   const barriers: Placement[] = []
-  const pitch = 2.51
+  const pitch = 4
   const zEdge = ARENA_HALF_D + 0.62
   const xEdge = ARENA_HALF_W + 0.62
   for (let x = -ARENA_HALF_W + pitch / 2; x < ARENA_HALF_W; x += pitch) {
@@ -100,7 +92,7 @@ export function buildVillageLayout(): VillageLayout {
   return { chalets, pines, lamps, drifts, barriers, crystals }
 }
 
-export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.42, z: -1.12 }
+export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.42, z: -1.18 }
 export const TRAIL_RIBBON_BOTTOM = 0.16
 export const TRAIL_RIBBON_TOP = 0.68
 

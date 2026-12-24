@@ -27,25 +27,27 @@ export function Welcome({
         <p className="tagline">Tracez la glace. Coupez le sillage adverse.</p>
       </div>
       <div className="welcome-dock">
-        <div className="pills" role="group" aria-label="Difficulté">
-          {PILLS.map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              className={difficulty === pill.id ? 'pill active' : 'pill'}
-              onClick={() => onDifficulty(pill.id)}
-            >
-              {pill.label}
+        <div className="welcome-row">
+          <div className="pills" role="group" aria-label="Difficulté">
+            {PILLS.map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                className={difficulty === pill.id ? 'pill active' : 'pill'}
+                onClick={() => onDifficulty(pill.id)}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+          <div className="welcome-actions">
+            <button type="button" className="primary" data-action="jouer" onClick={onPlay}>
+              Jouer
             </button>
-          ))}
-        </div>
-        <div className="welcome-actions">
-          <button type="button" className="primary" data-action="jouer" onClick={onPlay}>
-            Jouer
-          </button>
-          <button type="button" className="ghost" data-action="son" onClick={onToggleMute}>
-            Son {muted ? 'coupé' : 'actif'}
-          </button>
+            <button type="button" className="ghost" data-action="son" onClick={onToggleMute}>
+              Son {muted ? 'coupé' : 'actif'}
+            </button>
+          </div>
         </div>
         <p className="hint desktop-hint">Flèches ou A / D pour virer · Espace boost · Q bouclier · E onde · F dash</p>
       </div>

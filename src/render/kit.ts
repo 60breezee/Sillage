@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export interface KitPrim {
   geometry: THREE.BufferGeometry
@@ -29,7 +30,6 @@ const MODEL_NAMES = [
   'streetlamp',
   'snow_drift',
   'ice_crystal',
-  'barrier_post',
   'pickup_lightning',
   'pickup_shield',
   'mountain_ring',
@@ -189,6 +189,112 @@ export function createInstancedPrims(
 export const CHALET_TINTS = ['#F2C7BF', '#C2DED4', '#F5DEB3', '#C8D4E3', '#F5EFE0'].map(
   (hex) => new THREE.Color(hex),
 )
+
+export interface BatchEntry {
+  prims: KitPrim[]
+  placements: Placement[]
+}
+
+function geometryCost(geometry: THREE.BufferGeometry): { vertices: number; indices: number } {
+  const vertices = geometry.getAttribute('position')?.count ?? 0
+  const indices = geometry.index ? geometry.index.count : vertices
+  return { vertices, indices }
+}
+
+export function createMaterialBatches(entries: BatchEntry[]): THREE.BatchedMesh[] {
+  const groups = new Map<
+    string,
+    { material: THREE.Material; items: Array<{ geometry: THREE.BufferGeometry; placement: Placement; tint?: THREE.Color }> }
+  >()
+
+  for (const entry of entries) {
+    for (const prim of entry.prims) {
+      const key = prim.materialName || prim.material.uuid
+      const group = groups.get(key) ?? { material: prim.material, items: [] }
+      for (const placement of entry.placements) {
+        group.items.push({
+          geometry: prim.geometry,
+          placement,
+          tint: prim.materialName === 'Mat_WallFacade' ? placement.tint : undefined,
+        })
+      }
+      groups.set(key, group)
+    }
+  }
+
+  const dummy = new THREE.Object3D()
+  const batches: THREE.BatchedMesh[] = []
+  for (const group of groups.values()) {
+    if (group.items.length === 0) continue
+    const unique = new Map<THREE.BufferGeometry, number>()
+    let vertices = 0
+    let indices = 0
+    for (const item of group.items) {
+      if (unique.has(item.geometry)) continue
+      unique.set(item.geometry, unique.size)
+      const cost = geometryCost(item.geometry)
+      vertices += cost.vertices
+      indices += cost.indices
+    }
+    const material = group.material.clone()
+    if (group.items.some((item) => item.tint) && material instanceof THREE.MeshStandardMaterial) {
+      material.color.set('#ffffff')
+    }
+    const batch = new THREE.BatchedMesh(group.items.length, Math.max(1, vertices), Math.max(1, indices), material)
+    batch.castShadow = false
+    batch.receiveShadow = false
+    batch.frustumCulled = false
+    const geometryIds = new Map<THREE.BufferGeometry, number>()
+    for (const item of group.items) {
+      let geometryId = geometryIds.get(item.geometry)
+      if (geometryId === undefined) {
+        geometryId = batch.addGeometry(item.geometry)
+        geometryIds.set(item.geometry, geometryId)
+      }
+      const instanceId = batch.addInstance(geometryId)
+      dummy.position.set(item.placement.x, item.placement.y ?? 0, item.placement.z)
+      dummy.rotation.set(0, item.placement.rot ?? 0, 0)
+      dummy.scale.setScalar(item.placement.scale ?? 1)
+      dummy.updateMatrix()
+      batch.setMatrixAt(instanceId, dummy.matrix)
+      if (item.tint) batch.setColorAt(instanceId, item.tint)
+    }
+    batches.push(batch)
+  }
+  return batches
+}
+
+function box(w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(w, h, d)
+  geometry.translate(x, y, z)
+  return geometry
+}
+
+export function createRailPrims(): KitPrim[] {
+  const body = mergeGeometries(
+    [box(4, 0.2, 0.46, 0, 0.1, 0), box(3.92, 0.7, 0.16, 0, 0.52, 0), box(4, 0.07, 0.2, 0, 0.9, 0)],
+    false,
+  )
+  const snow = mergeGeometries([box(3.7, 0.08, 0.28, 0, 0.98, 0)], false)
+  const glow = mergeGeometries([box(3.86, 0.045, 0.05, 0, 0.78, 0.09)], false)
+  if (!body || !snow || !glow) throw new Error('rail merge failed')
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#6d7380', roughness: 0.62, metalness: 0.18 })
+  bodyMat.name = 'Mat_RailBody'
+  const snowMat = new THREE.MeshStandardMaterial({ color: '#f3f6fa', roughness: 0.88, metalness: 0 })
+  snowMat.name = 'Mat_RailSnow'
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: '#d7e7f4',
+    emissive: '#c5d8ea',
+    emissiveIntensity: 0.45,
+    roughness: 0.3,
+  })
+  glowMat.name = 'Mat_RailGlow'
+  return [
+    { geometry: body, material: bodyMat, materialName: bodyMat.name },
+    { geometry: snow, material: snowMat, materialName: snowMat.name },
+    { geometry: glow, material: glowMat, materialName: glowMat.name },
+  ]
+}
 
 export function createTintedChaletPrims(prims: KitPrim[], placements: Placement[]): THREE.InstancedMesh[] {
   if (placements.length === 0) return []

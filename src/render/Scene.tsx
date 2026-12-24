@@ -13,7 +13,8 @@ import {
 } from '../game'
 import {
   createInstancedPrims,
-  createTintedChaletPrims,
+  createMaterialBatches,
+  createRailPrims,
   loadAssetKit,
   type AssetKit,
 } from './kit'
@@ -123,31 +124,58 @@ function InstancedGroup({ meshes }: { meshes: THREE.InstancedMesh[] }) {
 }
 
 function Village({ kit }: { kit: AssetKit }) {
-  const meshes = useMemo(() => {
-    const out: THREE.InstancedMesh[] = []
-    out.push(...createInstancedPrims(kit.prims.barrier_post, LAYOUT.barriers))
-    out.push(...createTintedChaletPrims(kit.prims.chalet_a, LAYOUT.chalets.chalet_a))
-    out.push(...createTintedChaletPrims(kit.prims.chalet_b, LAYOUT.chalets.chalet_b))
-    out.push(...createTintedChaletPrims(kit.prims.chalet_c, LAYOUT.chalets.chalet_c))
-    out.push(...createInstancedPrims(kit.prims.pine_snow, LAYOUT.pines))
-    out.push(...createInstancedPrims(kit.prims.streetlamp, LAYOUT.lamps))
-    out.push(...createInstancedPrims(kit.prims.snow_drift, LAYOUT.drifts))
-    out.push(...createInstancedPrims(kit.prims.ice_crystal, LAYOUT.crystals))
-    out.push(...createInstancedPrims(kit.prims.mountain_ring, [{ x: 0, z: 0 }]))
-    return out
+  const batches = useMemo(() => {
+    const rail = createRailPrims()
+    return createMaterialBatches([
+      { prims: rail, placements: LAYOUT.barriers },
+      { prims: kit.prims.chalet_a, placements: LAYOUT.chalets.chalet_a },
+      { prims: kit.prims.chalet_b, placements: LAYOUT.chalets.chalet_b },
+      { prims: kit.prims.chalet_c, placements: LAYOUT.chalets.chalet_c },
+      { prims: kit.prims.pine_snow, placements: LAYOUT.pines },
+      { prims: kit.prims.streetlamp, placements: LAYOUT.lamps },
+      { prims: kit.prims.snow_drift, placements: LAYOUT.drifts },
+      { prims: kit.prims.ice_crystal, placements: LAYOUT.crystals },
+      { prims: kit.prims.mountain_ring, placements: [{ x: 0, z: 0 }] },
+    ])
   }, [kit])
-  return <InstancedGroup meshes={meshes} />
+  return (
+    <group>
+      {batches.map((batch, i) => (
+        <primitive key={i} object={batch} />
+      ))}
+    </group>
+  )
+}
+
+function makeShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    const gradient = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
+    gradient.addColorStop(0, 'rgba(24, 36, 58, 0.34)')
+    gradient.addColorStop(0.35, 'rgba(24, 36, 58, 0.22)')
+    gradient.addColorStop(0.72, 'rgba(24, 36, 58, 0.08)')
+    gradient.addColorStop(1, 'rgba(24, 36, 58, 0)')
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 128, 128)
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  return texture
 }
 
 function ContactShadows({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const mesh = useMemo(() => {
-    const geo = new THREE.CircleGeometry(0.72, 16)
+    const geo = new THREE.PlaneGeometry(1.25, 2.55)
     const mat = new THREE.MeshBasicMaterial({
-      color: '#1a2230',
+      map: makeShadowTexture(),
       transparent: true,
-      opacity: 0.28,
       depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
     })
     const inst = new THREE.InstancedMesh(geo, mat, 6)
     inst.frustumCulled = false
@@ -159,8 +187,8 @@ function ContactShadows({ matchRef }: { matchRef: React.MutableRefObject<MatchSt
   useFrame(() => {
     matchRef.current.bikes.forEach((bike) => {
       const visible = bike.alive || bike.respawnTimer > 0.9
-      dummy.position.set(bike.x, 0.03, bike.z)
-      dummy.rotation.set(-Math.PI / 2, 0, 0)
+      dummy.position.set(bike.x, 0.014, bike.z)
+      dummy.rotation.set(-Math.PI / 2, 0, bike.heading)
       dummy.scale.setScalar(visible ? 1 : 0.0001)
       dummy.updateMatrix()
       mesh.setMatrixAt(bike.id, dummy.matrix)
@@ -179,8 +207,31 @@ function BikeFleet({
   matchRef: React.MutableRefObject<MatchState>
 }) {
   const dummy = useMemo(() => new THREE.Object3D(), [])
-  const blue = useMemo(() => createInstancedPrims(kit.prims.light_bike_blue, [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]), [kit])
-  const red = useMemo(() => createInstancedPrims(kit.prims.light_bike_red, [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }]), [kit])
+  const fleet = useMemo(() => {
+    const shared = kit.prims.light_bike_blue.filter(
+      (prim) => prim.materialName !== 'Mat_TeamNeon' && prim.materialName !== 'Mat_TeamAccent',
+    )
+    const teamPrims = kit.prims.light_bike_blue.filter(
+      (prim) => prim.materialName === 'Mat_TeamNeon' || prim.materialName === 'Mat_TeamAccent',
+    )
+    const slots = Array.from({ length: 6 }, () => ({ x: 0, z: 0 }))
+    return {
+      shared: createInstancedPrims(shared, slots),
+      bleu: createInstancedPrims(
+        teamPrims.map((prim) => {
+          const source = kit.prims.light_bike_blue.find((item) => item.materialName === prim.materialName) ?? prim
+          return source
+        }),
+        slots.slice(0, 3),
+      ),
+      rouge: createInstancedPrims(
+        kit.prims.light_bike_red.filter(
+          (prim) => prim.materialName === 'Mat_TeamNeon' || prim.materialName === 'Mat_TeamAccent',
+        ),
+        slots.slice(0, 3),
+      ),
+    }
+  }, [kit])
   const shields = useMemo(() => {
     const geo = new THREE.SphereGeometry(1.15, 12, 10)
     const mat = new THREE.MeshBasicMaterial({
@@ -204,9 +255,13 @@ function BikeFleet({
       dummy.rotation.set(0, bike.heading, -bike.turnVisual * 0.28)
       dummy.scale.setScalar(scale)
       dummy.updateMatrix()
-      const fleet = bike.team === 'bleu' ? blue : red
+      fleet.shared.forEach((mesh) => {
+        mesh.setMatrixAt(bike.id, dummy.matrix)
+        mesh.instanceMatrix.needsUpdate = true
+      })
+      const teamMeshes = bike.team === 'bleu' ? fleet.bleu : fleet.rouge
       const index = bike.id % 3
-      fleet.forEach((mesh) => {
+      teamMeshes.forEach((mesh) => {
         mesh.setMatrixAt(index, dummy.matrix)
         mesh.instanceMatrix.needsUpdate = true
       })
@@ -221,8 +276,9 @@ function BikeFleet({
 
   return (
     <group>
-      <InstancedGroup meshes={blue} />
-      <InstancedGroup meshes={red} />
+      <InstancedGroup meshes={fleet.shared} />
+      <InstancedGroup meshes={fleet.bleu} />
+      <InstancedGroup meshes={fleet.rouge} />
       <primitive object={shields} />
     </group>
   )
@@ -319,7 +375,7 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
       const emit =
         i === count - 1
           ? emitterWorld(bike.x, bike.z, bike.heading, -bike.turnVisual * 0.28)
-          : { x: p.x - tx * 1.12, y: 0.42, z: p.z - tz * 1.12 }
+          : { x: p.x - tx * 1.18, y: 0.42, z: p.z - tz * 1.18 }
       const x = emit.x
       const z = emit.z
       const nx = -tz
@@ -535,7 +591,40 @@ export function Scene({
     let alive = true
     loadAssetKit()
       .then((loaded) => {
-        if (alive) setKit(loaded)
+        if (!alive) return
+        const tris = (name: string, count: number) => {
+          const prims = loaded.prims[name] ?? []
+          const one = prims.reduce((sum, prim) => {
+            const geo = prim.geometry
+            return sum + (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3
+          }, 0)
+          return Math.round(one * count)
+        }
+        console.info('[Sillage] triangles before trim', {
+          bikes: 58620,
+          barriers: 40448,
+          chalets: 33186,
+          pines: 24472,
+          lamps: 6304,
+          drifts: 3276,
+          crystals: 3864,
+          mountain: 1120,
+          note: 'v2 baseline ~187.8k rendered with trails/pickups/fx',
+        })
+        console.info('[Sillage] triangles after trim', {
+          bikes: tris('light_bike_blue', 3) + tris('light_bike_red', 3),
+          railSegments: LAYOUT.barriers.length,
+          chalets:
+            tris('chalet_a', LAYOUT.chalets.chalet_a.length) +
+            tris('chalet_b', LAYOUT.chalets.chalet_b.length) +
+            tris('chalet_c', LAYOUT.chalets.chalet_c.length),
+          pines: tris('pine_snow', LAYOUT.pines.length),
+          lamps: tris('streetlamp', LAYOUT.lamps.length),
+          drifts: tris('snow_drift', LAYOUT.drifts.length),
+          crystals: tris('ice_crystal', LAYOUT.crystals.length),
+          mountain: tris('mountain_ring', 1),
+        })
+        setKit(loaded)
       })
       .catch((err) => {
         console.error(err)
