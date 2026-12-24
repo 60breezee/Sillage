@@ -21,10 +21,12 @@ export function Welcome({
 }) {
   return (
     <div className="welcome">
-      <div className="welcome-card">
+      <div className="welcome-hero">
         <p className="eyebrow">Arène 3 contre 3</p>
         <h1>Sillage</h1>
-        <p className="tagline">Tracez la glace. Coupez le sillage adverse au crépuscule.</p>
+        <p className="tagline">Tracez la glace. Coupez le sillage adverse.</p>
+      </div>
+      <div className="welcome-dock">
         <div className="pills" role="group" aria-label="Difficulté">
           {PILLS.map((pill) => (
             <button
@@ -45,7 +47,7 @@ export function Welcome({
             Son {muted ? 'coupé' : 'actif'}
           </button>
         </div>
-        <p className="hint">Flèches ou A / D pour virer · Espace boost · Q bouclier · E onde · F dash</p>
+        <p className="hint desktop-hint">Flèches ou A / D pour virer · Espace boost · Q bouclier · E onde · F dash</p>
       </div>
     </div>
   )

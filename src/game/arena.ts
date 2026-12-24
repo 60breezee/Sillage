@@ -1,10 +1,17 @@
 import type { Obstacle } from './types'
 
 export function createObstacles(): Obstacle[] {
-  return [
-    { minX: -19.2, maxX: -16.6, minZ: -1.3, maxZ: 1.3 },
-    { minX: 16.6, maxX: 19.2, minZ: -1.3, maxZ: 1.3 },
+  const crystals = [
+    { x: -20, z: 8, r: 1.12 },
+    { x: 20, z: -8, r: 1.18 },
+    { x: 0, z: -20, r: 1.04 },
   ]
+  return crystals.map((c) => ({
+    minX: c.x - c.r,
+    maxX: c.x + c.r,
+    minZ: c.z - c.r,
+    maxZ: c.z + c.r,
+  }))
 }
 
 export const SPAWNS: Array<{ x: number; z: number; heading: number }> = [

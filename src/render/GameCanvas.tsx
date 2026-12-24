@@ -27,6 +27,7 @@ export interface HudSnapshot {
   winner: MatchState['winner']
   toast: string | null
   playerAlive: boolean
+  playerHeading: number
 }
 
 function Telemetry() {
@@ -127,6 +128,7 @@ function SimLoop({
         winner: match.winner,
         toast: toast.current,
         playerAlive: player.alive,
+        playerHeading: player.heading,
       })
     }
   })
@@ -134,7 +136,10 @@ function SimLoop({
   function handleEvents(events: GameEvent[]) {
     for (const event of events) {
       if (event.type === 'takedown') {
-        toast.current = `${event.killerName} coupe ${event.victimName}`
+        toast.current =
+          event.killerName === 'Arène'
+            ? `Hors piste : ${event.victimName}`
+            : `${event.killerName} élimine ${event.victimName}`
         toastTime.current = 1.8
         shakeRef.current = 1
         hitstop.current = 0.08
@@ -183,7 +188,7 @@ export function GameCanvas({
     <Canvas
       dpr={[1, 1.5]}
       gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
-      camera={{ fov: 58, near: 0.1, far: 180, position: [0, 16, 28] }}
+      camera={{ fov: 56, near: 0.1, far: 280, position: [0, 14, 26] }}
       onCreated={({ gl }) => {
         gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
       }}

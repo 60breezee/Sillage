@@ -21,6 +21,7 @@ const INITIAL_HUD: HudSnapshot = {
   winner: null,
   toast: null,
   playerAlive: true,
+  playerHeading: 0,
 }
 
 export default function App() {
@@ -78,6 +79,7 @@ export default function App() {
         scoreRouge: hud.scoreRouge,
         ended: hud.ended,
         playerAlive: hud.playerAlive,
+        playerHeading: hud.playerHeading,
       }),
     }
   }, [screen, hud])
@@ -136,7 +138,7 @@ export default function App() {
             onPause={() => setPaused((p) => !p)}
             onRestart={startMatch}
           />
-          {isMobile ? <MobileControls controls={controlsRef.current} /> : null}
+          {isMobile ? <MobileControls controls={controlsRef.current} energy={hud.energy} /> : null}
           {hud.ended && hud.winner ? (
             <EndModal
               winner={hud.winner}

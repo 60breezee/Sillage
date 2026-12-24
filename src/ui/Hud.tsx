@@ -40,7 +40,7 @@ export function MatchHud({
     <div className="hud">
       <div className="scoreboard" data-hud="scoreboard">
         <div className="score bleu">
-          <span>BLEU</span>
+          <span className="pill-team">BLEU</span>
           <strong>{hud.scoreBleu}</strong>
         </div>
         <div className="clock">
@@ -49,7 +49,7 @@ export function MatchHud({
         </div>
         <div className="score rouge">
           <strong>{hud.scoreRouge}</strong>
-          <span>ROUGE</span>
+          <span className="pill-team">ROUGE</span>
         </div>
       </div>
 
@@ -73,12 +73,12 @@ export function MatchHud({
         <Ability label="Bouclier" keyName="Q" cooldown={hud.shieldCooldown} max={SHIELD_COOLDOWN} />
         <Ability label="Onde" keyName="E" cooldown={hud.empCooldown} max={EMP_COOLDOWN} />
         <Ability label="Dash" keyName="F" cooldown={hud.dashCooldown} max={DASH_COOLDOWN} />
-        <Ability label="Boost" keyName="␣" cooldown={0} max={1} active={hud.boostActive} />
+        <Ability label="Boost" keyName="Espace" cooldown={0} max={1} active={hud.boostActive} />
       </div>
 
       {hud.toast ? (
         <div className="toast" data-hud="toast">
-          <strong>TAKEDOWN !</strong>
+          <strong>ÉLIMINATION !</strong>
           <span>{hud.toast}</span>
         </div>
       ) : null}

@@ -15,6 +15,7 @@ interface SillageDebug {
     scoreRouge: number
     ended: boolean
     playerAlive?: boolean
+    playerHeading?: number
   }
 }
 

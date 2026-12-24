@@ -1,35 +1,93 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ControlState } from '../input/controls'
 
-function hold(
-  controls: ControlState,
-  key: keyof ControlState,
-  value: boolean,
-): void {
+function hold(controls: ControlState, key: keyof ControlState, value: boolean): void {
   if (key === 'pausePressed') return
   controls[key] = value
 }
 
-export function MobileControls({ controls }: { controls: ControlState }) {
+export function MobileControls({ controls, energy }: { controls: ControlState; energy: number }) {
+  const pointers = useRef(new Map<number, { side: 'left' | 'right'; startX: number }>())
+  const [hint, setHint] = useState(true)
+  const hintGone = useRef(false)
+
+  const hideHint = () => {
+    if (hintGone.current) return
+    hintGone.current = true
+    setHint(false)
+  }
+
+  const syncSteer = () => {
+    let left = false
+    let right = false
+    for (const pointer of pointers.current.values()) {
+      if (pointer.side === 'left') left = true
+      if (pointer.side === 'right') right = true
+    }
+    controls.left = left
+    controls.right = right
+  }
+
+  useEffect(() => {
+    const timer = window.setTimeout(hideHint, 2400)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  const sideFor = (clientX: number, startX: number): 'left' | 'right' => {
+    const delta = clientX - startX
+    if (Math.abs(delta) > 18) return delta < 0 ? 'left' : 'right'
+    return clientX < window.innerWidth / 2 ? 'left' : 'right'
+  }
+
+  const onSteerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-mobile-control]')) return
+    e.preventDefault()
+    pointers.current.set(e.pointerId, {
+      side: e.clientX < window.innerWidth / 2 ? 'left' : 'right',
+      startX: e.clientX,
+    })
+    e.currentTarget.setPointerCapture(e.pointerId)
+    syncSteer()
+    hideHint()
+  }
+
+  const onSteerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pointer = pointers.current.get(e.pointerId)
+    if (!pointer) return
+    pointer.side = sideFor(e.clientX, pointer.startX)
+    syncSteer()
+  }
+
+  const onSteerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId)
+    syncSteer()
+  }
+
   const bind = (key: keyof ControlState) => ({
     onPointerDown: (e: React.PointerEvent) => {
       e.preventDefault()
+      e.stopPropagation()
       hold(controls, key, true)
     },
-    onPointerUp: () => hold(controls, key, false),
+    onPointerUp: (e: React.PointerEvent) => {
+      e.stopPropagation()
+      hold(controls, key, false)
+    },
     onPointerCancel: () => hold(controls, key, false),
-    onPointerLeave: () => hold(controls, key, false),
   })
 
+  const fill = Math.max(0, Math.min(100, energy))
+
   return (
-    <div className="mobile-controls">
-      <div className="steer">
-        <button type="button" className="touch-btn" data-mobile-control="gauche" {...bind('left')}>
-          ◀
-        </button>
-        <button type="button" className="touch-btn" data-mobile-control="droite" {...bind('right')}>
-          ▶
-        </button>
-      </div>
+    <div
+      className="mobile-controls"
+      data-touch-steer="1"
+      onPointerDown={onSteerDown}
+      onPointerMove={onSteerMove}
+      onPointerUp={onSteerUp}
+      onPointerCancel={onSteerUp}
+    >
+      {hint ? <div className="steer-hint">Touchez gauche / droite pour virer</div> : null}
       <div className="mobile-abilities">
         <button type="button" className="touch-btn small" data-mobile-control="q" {...bind('bouclier')}>
           Q
@@ -41,7 +99,8 @@ export function MobileControls({ controls }: { controls: ControlState }) {
           F
         </button>
         <button type="button" className="touch-btn boost" data-mobile-control="boost" {...bind('boost')}>
-          Boost
+          <i className="boost-fill" style={{ width: `${fill}%` }} />
+          <span>Boost</span>
         </button>
       </div>
     </div>
