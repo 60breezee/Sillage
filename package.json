@@ -1,0 +1,30 @@
+{
+  "name": "sillage",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sillage — arène 3D de motos de lumière, 3 contre 3",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/outfit": "^5.2.8",
+    "@react-three/fiber": "^9.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

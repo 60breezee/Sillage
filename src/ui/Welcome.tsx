@@ -1,0 +1,52 @@
+import type { Difficulty } from '../game'
+
+const PILLS: Array<{ id: Difficulty; label: string }> = [
+  { id: 'detente', label: 'Détente' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'feroce', label: 'Féroce' },
+]
+
+export function Welcome({
+  difficulty,
+  muted,
+  onDifficulty,
+  onPlay,
+  onToggleMute,
+}: {
+  difficulty: Difficulty
+  muted: boolean
+  onDifficulty: (d: Difficulty) => void
+  onPlay: () => void
+  onToggleMute: () => void
+}) {
+  return (
+    <div className="welcome">
+      <div className="welcome-card">
+        <p className="eyebrow">Arène 3 contre 3</p>
+        <h1>Sillage</h1>
+        <p className="tagline">Tracez la glace. Coupez le sillage adverse au crépuscule.</p>
+        <div className="pills" role="group" aria-label="Difficulté">
+          {PILLS.map((pill) => (
+            <button
+              key={pill.id}
+              type="button"
+              className={difficulty === pill.id ? 'pill active' : 'pill'}
+              onClick={() => onDifficulty(pill.id)}
+            >
+              {pill.label}
+            </button>
+          ))}
+        </div>
+        <div className="welcome-actions">
+          <button type="button" className="primary" data-action="jouer" onClick={onPlay}>
+            Jouer
+          </button>
+          <button type="button" className="ghost" data-action="son" onClick={onToggleMute}>
+            Son {muted ? 'coupé' : 'actif'}
+          </button>
+        </div>
+        <p className="hint">Flèches ou A / D pour virer · Espace boost · Q bouclier · E onde · F dash</p>
+      </div>
+    </div>
+  )
+}
