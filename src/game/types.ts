@@ -72,6 +72,7 @@ export type GameEvent =
       victimTeam: Team
       killerName: string
       killerTeam: Team
+      cause: 'mur' | 'borne' | 'sillage' | 'propre'
       x: number
       z: number
     }
@@ -96,11 +97,13 @@ export interface MatchState {
   pickupSerial: number
   difficulty: Difficulty
   seed: number
+  countdown: number
 }
 
 export interface MatchConfig {
   seed?: number
   difficulty?: Difficulty
+  openingCountdown?: boolean
 }
 
 export const EMPTY_INPUT: BikeInput = {

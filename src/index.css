@@ -64,6 +64,14 @@ canvas {
   text-shadow: 0 2px 8px rgba(24, 18, 36, 0.55);
 }
 
+.mode-line {
+  margin: 8px 0 0;
+  color: #ffe7cf;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .eyebrow {
   margin: 0 0 6px;
   letter-spacing: 0.16em;
@@ -282,6 +290,18 @@ canvas {
   display: block;
   color: #b45309;
   letter-spacing: 0.08em;
+}
+
+.countdown-banner {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 72px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fffaf4;
+  text-shadow: 0 8px 24px rgba(24, 18, 36, 0.45);
 }
 
 .pause-banner {

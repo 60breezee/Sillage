@@ -16,10 +16,11 @@ export const TURN_RATE = 4.35
 export const TRAIL_TTL = 5.2
 export const TRAIL_SAMPLE = 0.48
 export const TRAIL_CAPACITY = 220
-export const OWN_TRAIL_GRACE = 0.42
-export const OWN_TRAIL_SKIP = 4
+export const OWN_TRAIL_GRACE = 1.05
+export const OWN_TRAIL_SKIP = 8
 
 export const MATCH_DURATION = 210
+export const MATCH_COUNTDOWN = 3
 export const WIN_SCORE = 30
 export const RESPAWN_DELAY = 2
 export const INVULN_DURATION = 1.65

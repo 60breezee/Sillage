@@ -28,6 +28,7 @@ export interface HudSnapshot {
   toast: string | null
   playerAlive: boolean
   playerHeading: number
+  countdown: number
 }
 
 function Telemetry() {
@@ -83,7 +84,9 @@ function SimLoop({
   useFrame((_, dt) => {
     const match = matchRef.current
     if (mode === 'match' && !paused && !match.ended) {
-      if (hitstop.current > 0) {
+      if (match.countdown > 0) {
+        stepMatch(match, EMPTY_INPUT, Math.min(dt, 0.1))
+      } else if (hitstop.current > 0) {
         hitstop.current -= dt
       } else {
         const steps = consumeSteps(clock.current, dt)
@@ -129,6 +132,7 @@ function SimLoop({
         toast: toast.current,
         playerAlive: player.alive,
         playerHeading: player.heading,
+        countdown: match.countdown,
       })
     }
   })
@@ -137,9 +141,13 @@ function SimLoop({
     for (const event of events) {
       if (event.type === 'takedown') {
         toast.current =
-          event.killerName === 'Arène'
+          event.cause === 'mur'
             ? `Hors piste : ${event.victimName}`
-            : `${event.killerName} élimine ${event.victimName}`
+            : event.cause === 'borne'
+              ? `Borne : ${event.victimName}`
+              : event.cause === 'propre'
+                ? `Sillage : ${event.victimName}`
+                : `${event.killerName} élimine ${event.victimName}`
         toastTime.current = 1.8
         shakeRef.current = 1
         hitstop.current = 0.08
@@ -176,13 +184,13 @@ export function GameCanvas({
   onHud: (hud: HudSnapshot) => void
   resetToken: number
 }) {
-  const matchRef = useRef(createMatch({ difficulty, seed }))
+  const matchRef = useRef(createMatch({ difficulty, seed, openingCountdown: mode === 'match' }))
   const shakeRef = useRef(0)
   const burstRef = useRef<{ x: number; z: number; t: number } | null>(null)
 
   useEffect(() => {
-    matchRef.current = createMatch({ difficulty, seed })
-  }, [difficulty, seed, resetToken])
+    matchRef.current = createMatch({ difficulty, seed, openingCountdown: mode === 'match' })
+  }, [difficulty, seed, resetToken, mode])
 
   return (
     <Canvas

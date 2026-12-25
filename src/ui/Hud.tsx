@@ -1,4 +1,4 @@
-import { SHIELD_COOLDOWN, EMP_COOLDOWN, DASH_COOLDOWN, formatClock } from '../game'
+import { SHIELD_COOLDOWN, EMP_COOLDOWN, DASH_COOLDOWN, difficultyLabel, formatClock, type Difficulty } from '../game'
 import type { HudSnapshot } from '../render/GameCanvas'
 
 function Ability({
@@ -27,15 +27,19 @@ function Ability({
 
 export function MatchHud({
   hud,
+  difficulty,
   paused,
   onPause,
   onRestart,
 }: {
   hud: HudSnapshot
+  difficulty: Difficulty
   paused: boolean
   onPause: () => void
   onRestart: () => void
 }) {
+  const countdownLabel =
+    hud.countdown > 0.05 ? String(Math.max(1, Math.ceil(hud.countdown))) : hud.countdown > 0 ? 'GO' : null
   return (
     <div className="hud">
       <div className="scoreboard" data-hud="scoreboard">
@@ -45,7 +49,7 @@ export function MatchHud({
         </div>
         <div className="clock">
           <strong>{formatClock(hud.remaining)}</strong>
-          <span>PREMIER À 30</span>
+          <span>PREMIER À 30 · {difficultyLabel(difficulty).toUpperCase()}</span>
         </div>
         <div className="score rouge">
           <strong>{hud.scoreRouge}</strong>
@@ -83,6 +87,7 @@ export function MatchHud({
         </div>
       ) : null}
 
+      {countdownLabel ? <div className="countdown-banner">{countdownLabel}</div> : null}
       {paused ? <div className="pause-banner">Pause</div> : null}
     </div>
   )

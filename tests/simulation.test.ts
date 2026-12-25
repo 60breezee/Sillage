@@ -34,6 +34,23 @@ describe('collisions de traînée', () => {
     expect(distPointToSegment(3, 0, -2, 0, 2, 0)).toBeCloseTo(1, 5)
   })
 
+  it('ignore le sillage d’un coéquipier', () => {
+    const match = createMatch({ seed: 7 })
+    disarmInvuln(match)
+    const victim = match.bikes[0]
+    const ally = match.bikes[1]
+    victim.x = 0
+    victim.z = 0
+    victim.heading = 0
+    victim.trail = createTrail()
+    ally.trail = createTrail()
+    pushTrailPoint(ally.trail, -2, 0.1, match.time)
+    pushTrailPoint(ally.trail, 2, 0.1, match.time)
+    expect(findTrailHit(match, victim)).toBeNull()
+    stepMatch(match, idle, FIXED_DT)
+    expect(victim.alive).toBe(true)
+  })
+
   it('détecte un impact contre une traînée adverse', () => {
     const match = createMatch({ seed: 7 })
     disarmInvuln(match)
@@ -71,10 +88,10 @@ describe('fenêtre de grâce sur sa propre traînée', () => {
     const match = createMatch({ seed: 3 })
     const bike = match.bikes[0]
     bike.trail = createTrail()
-    for (let i = 0; i < 12; i += 1) {
-      pushTrailPoint(bike.trail, -5 + i * 0.5, 0, 0)
+    for (let i = 0; i < 20; i += 1) {
+      pushTrailPoint(bike.trail, -8 + i * 0.5, 0, 0)
     }
-    bike.x = -2
+    bike.x = -6.2
     bike.z = 0.05
     const later = OWN_TRAIL_GRACE + 0.2
     expect(trailHitsBike(bike.trail, bike, later, true)).toBe(true)
@@ -107,7 +124,7 @@ describe('murs et score', () => {
     stepMatch(match, idle, FIXED_DT)
     expect(bike.alive).toBe(false)
     expect(match.scoreRouge).toBe(1)
-    expect(match.events.some((e) => e.type === 'takedown')).toBe(true)
+    expect(match.events.some((e) => e.type === 'takedown' && e.cause === 'mur')).toBe(true)
   })
 
   it('attribue le point à l’équipe adverse lors d’un takedown', () => {
@@ -196,6 +213,29 @@ describe('compétences et délais', () => {
     applySteps(match, { ...EMPTY_INPUT, boost: true }, 20)
     expect(bike.energy).toBeLessThan(before)
     expect(bike.boostActive).toBe(true)
+  })
+})
+
+describe('mode de match', () => {
+  it('bloque les motos pendant le compte à rebours', () => {
+    const match = createMatch({ seed: 4, openingCountdown: true })
+    const start = match.bikes.map((bike) => ({ x: bike.x, z: bike.z }))
+    for (let i = 0; i < 30; i += 1) stepMatch(match, idle, FIXED_DT)
+    expect(match.countdown).toBeGreaterThan(2)
+    expect(match.time).toBe(0)
+    expect(match.remaining).toBe(210)
+    match.bikes.forEach((bike, index) => {
+      expect(bike.x).toBe(start[index].x)
+      expect(bike.z).toBe(start[index].z)
+    })
+  })
+
+  it('laisse un match normal ouvert après 40 secondes', () => {
+    const match = createMatch({ seed: 7, difficulty: 'normal' })
+    for (let i = 0; i < 60 * 40; i += 1) stepMatch(match, idle, FIXED_DT)
+    expect(match.ended).toBe(false)
+    expect(match.scoreBleu).toBeLessThan(30)
+    expect(match.scoreRouge).toBeLessThan(30)
   })
 })
 

@@ -22,6 +22,7 @@ const INITIAL_HUD: HudSnapshot = {
   toast: null,
   playerAlive: true,
   playerHeading: 0,
+  countdown: 0,
 }
 
 export default function App() {
@@ -89,7 +90,7 @@ export default function App() {
     setSeed((s) => s + 17)
     setResetToken((n) => n + 1)
     setPaused(false)
-    setHud(INITIAL_HUD)
+    setHud({ ...INITIAL_HUD, countdown: 3 })
     setScreen('match')
   }
 
@@ -134,6 +135,7 @@ export default function App() {
         <>
           <MatchHud
             hud={hud}
+            difficulty={difficulty}
             paused={paused}
             onPause={() => setPaused((p) => !p)}
             onRestart={startMatch}
@@ -148,6 +150,8 @@ export default function App() {
               onChangeDifficulty={() => {
                 setScreen('menu')
                 setPaused(false)
+                setResetToken((n) => n + 1)
+                setHud(INITIAL_HUD)
               }}
             />
           ) : null}

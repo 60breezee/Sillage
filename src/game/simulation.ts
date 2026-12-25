@@ -13,6 +13,7 @@ import {
   FIXED_DT,
   INVULN_DURATION,
   LIGHTNING_ENERGY,
+  MATCH_COUNTDOWN,
   MATCH_DURATION,
   MAX_PICKUPS,
   PICKUP_INTERVAL,
@@ -102,6 +103,7 @@ export function createMatch(config: MatchConfig = {}): MatchState {
     pickupSerial: 1,
     difficulty,
     seed: seed || 1,
+    countdown: config.openingCountdown ? MATCH_COUNTDOWN : 0,
   }
   spawnPickup(state)
   spawnPickup(state)
@@ -181,7 +183,12 @@ function tryAbilities(state: MatchState, bike: Bike, input: BikeInput): void {
   }
 }
 
-function killBike(state: MatchState, bike: Bike, killer: Bike | null): void {
+function killBike(
+  state: MatchState,
+  bike: Bike,
+  killer: Bike | null,
+  cause: 'mur' | 'borne' | 'sillage' | 'propre',
+): void {
   if (!bike.alive) return
   bike.alive = false
   bike.respawnTimer = RESPAWN_DELAY
@@ -198,6 +205,7 @@ function killBike(state: MatchState, bike: Bike, killer: Bike | null): void {
     victimTeam: bike.team,
     killerName: killer && killer.team !== bike.team ? killer.name : 'Arène',
     killerTeam,
+    cause,
     x: bike.x,
     z: bike.z,
   }
@@ -308,15 +316,19 @@ function stepBike(state: MatchState, bike: Bike, input: BikeInput, dt: number): 
     return
   }
 
-  if (hitsArenaWall(bike.x, bike.z) || hitsObstacle(bike.x, bike.z, state.obstacles)) {
-    killBike(state, bike, null)
+  if (hitsArenaWall(bike.x, bike.z)) {
+    killBike(state, bike, null, 'mur')
+    return
+  }
+  if (hitsObstacle(bike.x, bike.z, state.obstacles)) {
+    killBike(state, bike, null, 'borne')
     return
   }
 
   const hit = findTrailHit(state, bike)
   if (!hit) return
   if (hit.own) {
-    killBike(state, bike, bike)
+    killBike(state, bike, bike, 'propre')
     return
   }
   if (bike.shieldTimer > 0) {
@@ -324,12 +336,16 @@ function stepBike(state: MatchState, bike: Bike, input: BikeInput, dt: number): 
     return
   }
   const owner = state.bikes[hit.ownerId]
-  killBike(state, bike, owner)
+  killBike(state, bike, owner, 'sillage')
 }
 
 export function stepMatch(state: MatchState, playerInput: BikeInput, dt = FIXED_DT): void {
   if (state.ended) return
   state.tick += 1
+  if (state.countdown > 0) {
+    state.countdown = Math.max(0, state.countdown - dt)
+    return
+  }
   state.time += dt
   state.remaining = Math.max(0, MATCH_DURATION - state.time)
 

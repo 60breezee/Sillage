@@ -1,4 +1,4 @@
-import type { Difficulty } from '../game'
+import { difficultyHint, type Difficulty } from '../game'
 
 const PILLS: Array<{ id: Difficulty; label: string }> = [
   { id: 'detente', label: 'Détente' },
@@ -25,6 +25,7 @@ export function Welcome({
         <p className="eyebrow">Arène 3 contre 3</p>
         <h1>Sillage</h1>
         <p className="tagline">Tracez la glace. Coupez le sillage adverse.</p>
+        <p className="mode-line">3 contre 3 · premier à 30 · 3:30</p>
       </div>
       <div className="welcome-dock">
         <div className="welcome-row">
@@ -49,6 +50,7 @@ export function Welcome({
             </button>
           </div>
         </div>
+        <p className="hint">{difficultyHint(difficulty)}</p>
         <p className="hint desktop-hint">Flèches ou A / D pour virer · Espace boost · Q bouclier · E onde · F dash</p>
       </div>
     </div>

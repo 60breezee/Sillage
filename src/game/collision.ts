@@ -51,6 +51,7 @@ export function findTrailHit(
 ): { ownerId: number; own: boolean } | null {
   for (const other of state.bikes) {
     const own = other.id === bike.id
+    if (!own && other.team === bike.team) continue
     if (trailHitsBike(other.trail, bike, state.time, own)) {
       return { ownerId: other.id, own }
     }
