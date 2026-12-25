@@ -14,15 +14,16 @@ import {
 import {
   createInstancedPrims,
   createMaterialBatches,
-  createRailPrims,
   loadAssetKit,
   type AssetKit,
 } from './kit'
 import {
+  TRAIL_BACK,
+  TRAIL_EMITTER_LOCAL,
   TRAIL_RIBBON_BOTTOM,
-  TRAIL_RIBBON_TOP,
   buildVillageLayout,
   emitterWorld,
+  trailCrestHeight,
 } from './layout'
 import { skyFragment, skyVertex, trailFragment, trailVertex } from './shaders'
 
@@ -125,9 +126,8 @@ function InstancedGroup({ meshes }: { meshes: THREE.InstancedMesh[] }) {
 
 function Village({ kit }: { kit: AssetKit }) {
   const batches = useMemo(() => {
-    const rail = createRailPrims()
     return createMaterialBatches([
-      { prims: rail, placements: LAYOUT.barriers },
+      { prims: kit.prims.barrier_post, placements: LAYOUT.barriers },
       { prims: kit.prims.chalet_a, placements: LAYOUT.chalets.chalet_a },
       { prims: kit.prims.chalet_b, placements: LAYOUT.chalets.chalet_b },
       { prims: kit.prims.chalet_c, placements: LAYOUT.chalets.chalet_c },
@@ -153,11 +153,11 @@ function makeShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128
   const ctx = canvas.getContext('2d')
   if (ctx) {
-    const gradient = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
-    gradient.addColorStop(0, 'rgba(24, 36, 58, 0.34)')
-    gradient.addColorStop(0.35, 'rgba(24, 36, 58, 0.22)')
-    gradient.addColorStop(0.72, 'rgba(24, 36, 58, 0.08)')
-    gradient.addColorStop(1, 'rgba(24, 36, 58, 0)')
+    const gradient = ctx.createRadialGradient(64, 64, 4, 64, 64, 62)
+    gradient.addColorStop(0, 'rgba(10, 18, 34, 0.62)')
+    gradient.addColorStop(0.38, 'rgba(12, 22, 40, 0.4)')
+    gradient.addColorStop(0.74, 'rgba(16, 28, 48, 0.14)')
+    gradient.addColorStop(1, 'rgba(16, 28, 48, 0)')
     ctx.fillStyle = gradient
     ctx.fillRect(0, 0, 128, 128)
   }
@@ -169,7 +169,7 @@ function makeShadowTexture(): THREE.CanvasTexture {
 function ContactShadows({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
   const dummy = useMemo(() => new THREE.Object3D(), [])
   const mesh = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(1.25, 2.55)
+    const geo = new THREE.PlaneGeometry(1.42, 2.72)
     const mat = new THREE.MeshBasicMaterial({
       map: makeShadowTexture(),
       transparent: true,
@@ -187,7 +187,7 @@ function ContactShadows({ matchRef }: { matchRef: React.MutableRefObject<MatchSt
   useFrame(() => {
     matchRef.current.bikes.forEach((bike) => {
       const visible = bike.alive || bike.respawnTimer > 0.9
-      dummy.position.set(bike.x, 0.014, bike.z)
+      dummy.position.set(bike.x, 0.016, bike.z)
       dummy.rotation.set(-Math.PI / 2, 0, bike.heading)
       dummy.scale.setScalar(visible ? 1 : 0.0001)
       dummy.updateMatrix()
@@ -375,7 +375,7 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
       const emit =
         i === count - 1
           ? emitterWorld(bike.x, bike.z, bike.heading, -bike.turnVisual * 0.28)
-          : { x: p.x - tx * 1.18, y: 0.42, z: p.z - tz * 1.18 }
+          : { x: p.x - tx * TRAIL_BACK, y: TRAIL_EMITTER_LOCAL.y, z: p.z - tz * TRAIL_BACK }
       const x = emit.x
       const z = emit.z
       const nx = -tz
@@ -383,9 +383,12 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
       const a = 1 - Math.min(1, (match.time - p.t) / TRAIL_TTL)
       const i0 = cursor * 2
       const i1 = i0 + 1
-      const yHead = i === count - 1 ? emit.y : 0.42
-      pos.setXYZ(i0, x, yHead - (0.42 - TRAIL_RIBBON_BOTTOM), z)
-      pos.setXYZ(i1, x, yHead + (TRAIL_RIBBON_TOP - 0.42), z)
+      const yHead = i === count - 1 ? emit.y : TRAIL_EMITTER_LOCAL.y
+      const backDist = Math.hypot(x - bike.x, z - bike.z)
+      const crest = trailCrestHeight(backDist)
+      const yBase = yHead - TRAIL_EMITTER_LOCAL.y
+      pos.setXYZ(i0, x, yBase + TRAIL_RIBBON_BOTTOM, z)
+      pos.setXYZ(i1, x, yBase + crest, z)
       lift.setX(i0, 0)
       lift.setX(i1, 1)
       age.setX(i0, a)

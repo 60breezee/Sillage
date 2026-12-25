@@ -70,7 +70,7 @@ export function buildVillageLayout(): VillageLayout {
   )
 
   const barriers: Placement[] = []
-  const pitch = 4
+  const pitch = 2.45
   const zEdge = ARENA_HALF_D + 0.62
   const xEdge = ARENA_HALF_W + 0.62
   for (let x = -ARENA_HALF_W + pitch / 2; x < ARENA_HALF_W; x += pitch) {
@@ -92,9 +92,22 @@ export function buildVillageLayout(): VillageLayout {
   return { chalets, pines, lamps, drifts, barriers, crystals }
 }
 
-export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.42, z: -1.18 }
-export const TRAIL_RIBBON_BOTTOM = 0.16
-export const TRAIL_RIBBON_TOP = 0.68
+// Le pneu arrière se termine vers z = -1.10 et l’anneau néon vers z = -1.145.
+// En vue de poursuite, un ruban trop haut se projette encore sur la roue :
+// la tête reste basse, puis le mur monte une fois derrière le pneu.
+export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.36, z: -1.55 }
+export const TRAIL_RIBBON_BOTTOM = 0.03
+export const TRAIL_HEAD_TOP = 0.16
+export const TRAIL_RIBBON_TOP = 0.7
+export const TRAIL_BACK = -TRAIL_EMITTER_LOCAL.z
+export const TRAIL_FULL_BACK = 2.55
+
+export function trailCrestHeight(backDist: number): number {
+  const span = TRAIL_FULL_BACK - TRAIL_BACK
+  const t = Math.min(1, Math.max(0, (backDist - TRAIL_BACK) / span))
+  const s = t * t * (3 - 2 * t)
+  return TRAIL_HEAD_TOP + (TRAIL_RIBBON_TOP - TRAIL_HEAD_TOP) * s
+}
 
 export function emitterWorld(
   x: number,

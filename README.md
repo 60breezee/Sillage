@@ -22,7 +22,7 @@ Puis ouvrir l’adresse locale affichée par Vite.
 - **F** : dash
 - **Échap** ou **P** : pause
 
-Sur mobile, les boutons de direction et de compétences apparaissent en bas d’écran.
+Sur mobile, le virage se fait en touchant la moitié gauche ou droite de l’écran, et les compétences restent en bas à droite.
 
 ## Scripts
 
