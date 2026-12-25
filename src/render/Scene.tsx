@@ -20,6 +20,7 @@ import {
 import {
   TRAIL_BACK,
   TRAIL_EMITTER_LOCAL,
+  TRAIL_HALF_WIDTH,
   TRAIL_RIBBON_BOTTOM,
   buildVillageLayout,
   emitterWorld,
@@ -284,12 +285,14 @@ function BikeFleet({
   )
 }
 
+const TRAIL_VERTS = 4
+
 function createTrailGeometry(): THREE.BufferGeometry {
   const maxPoints = TRAIL_CAPACITY * 6
-  const positions = new Float32Array(maxPoints * 2 * 3)
-  const lifts = new Float32Array(maxPoints * 2)
-  const ages = new Float32Array(maxPoints * 2)
-  const normals = new Float32Array(maxPoints * 2 * 3)
+  const positions = new Float32Array(maxPoints * TRAIL_VERTS * 3)
+  const lifts = new Float32Array(maxPoints * TRAIL_VERTS)
+  const ages = new Float32Array(maxPoints * TRAIL_VERTS)
+  const normals = new Float32Array(maxPoints * TRAIL_VERTS * 3)
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geo.setAttribute('aLift', new THREE.BufferAttribute(lifts, 1))
@@ -359,6 +362,15 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
     const count = bike.trail.count
     if (count < 2) continue
     const base = cursor
+    const hx = Math.sin(bike.heading)
+    const hz = Math.cos(bike.heading)
+    const sampleX = new Float32Array(count)
+    const sampleZ = new Float32Array(count)
+    const sampleTx = new Float32Array(count)
+    const sampleTz = new Float32Array(count)
+    const sampleAge = new Float32Array(count)
+    const sampleY = new Float32Array(count)
+    const sampleAlong = new Float32Array(count)
     for (let i = 0; i < count; i += 1) {
       const p = trailPoint(bike.trail, i)
       const prev = trailPoint(bike.trail, Math.max(0, i - 1))
@@ -366,8 +378,11 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
       let tx = next.x - prev.x
       let tz = next.z - prev.z
       if (i === count - 1) {
-        tx = Math.sin(bike.heading)
-        tz = Math.cos(bike.heading)
+        tx = hx
+        tz = hz
+      } else if (i === count - 2) {
+        tx = tx * 0.4 + hx * 0.6
+        tz = tz * 0.4 + hz * 0.6
       }
       const len = Math.hypot(tx, tz) || 1
       tx /= len
@@ -376,31 +391,79 @@ function fillTeamTrail(match: MatchState, team: Team, geo: THREE.BufferGeometry)
         i === count - 1
           ? emitterWorld(bike.x, bike.z, bike.heading, -bike.turnVisual * 0.28)
           : { x: p.x - tx * TRAIL_BACK, y: TRAIL_EMITTER_LOCAL.y, z: p.z - tz * TRAIL_BACK }
-      const x = emit.x
-      const z = emit.z
+      sampleX[i] = emit.x
+      sampleZ[i] = emit.z
+      sampleTx[i] = tx
+      sampleTz[i] = tz
+      sampleAge[i] = 1 - Math.min(1, (match.time - p.t) / TRAIL_TTL)
+      sampleY[i] = i === count - 1 ? emit.y : TRAIL_EMITTER_LOCAL.y
+    }
+    sampleAlong[count - 1] = Math.hypot(sampleX[count - 1] - bike.x, sampleZ[count - 1] - bike.z)
+    for (let i = count - 2; i >= 0; i -= 1) {
+      sampleAlong[i] =
+        sampleAlong[i + 1] + Math.hypot(sampleX[i] - sampleX[i + 1], sampleZ[i] - sampleZ[i + 1])
+    }
+    for (let i = 0; i < count; i += 1) {
+      const x = sampleX[i]
+      const z = sampleZ[i]
+      const tx = sampleTx[i]
+      const tz = sampleTz[i]
       const nx = -tz
       const nz = tx
-      const a = 1 - Math.min(1, (match.time - p.t) / TRAIL_TTL)
-      const i0 = cursor * 2
-      const i1 = i0 + 1
-      const yHead = i === count - 1 ? emit.y : TRAIL_EMITTER_LOCAL.y
-      const backDist = Math.hypot(x - bike.x, z - bike.z)
-      const crest = trailCrestHeight(backDist)
-      const yBase = yHead - TRAIL_EMITTER_LOCAL.y
-      pos.setXYZ(i0, x, yBase + TRAIL_RIBBON_BOTTOM, z)
-      pos.setXYZ(i1, x, yBase + crest, z)
+      const a = sampleAge[i]
+      const i0 = cursor * TRAIL_VERTS
+      const crest = trailCrestHeight(sampleAlong[i])
+      const yBase = sampleY[i] - TRAIL_EMITTER_LOCAL.y
+      const y0 = yBase + TRAIL_RIBBON_BOTTOM
+      const y1 = yBase + crest
+      const lx = x - nx * TRAIL_HALF_WIDTH
+      const lz = z - nz * TRAIL_HALF_WIDTH
+      const rx = x + nx * TRAIL_HALF_WIDTH
+      const rz = z + nz * TRAIL_HALF_WIDTH
+      pos.setXYZ(i0, lx, y0, lz)
+      pos.setXYZ(i0 + 1, rx, y0, rz)
+      pos.setXYZ(i0 + 2, lx, y1, lz)
+      pos.setXYZ(i0 + 3, rx, y1, rz)
       lift.setX(i0, 0)
-      lift.setX(i1, 1)
+      lift.setX(i0 + 1, 0)
+      lift.setX(i0 + 2, 1)
+      lift.setX(i0 + 3, 1)
       age.setX(i0, a)
-      age.setX(i1, a)
-      nrm.setXYZ(i0, nx, 0, nz)
-      nrm.setXYZ(i1, nx, 0, nz)
+      age.setX(i0 + 1, a)
+      age.setX(i0 + 2, a)
+      age.setX(i0 + 3, a)
+      nrm.setXYZ(i0, -nx, 0, -nz)
+      nrm.setXYZ(i0 + 1, nx, 0, nz)
+      nrm.setXYZ(i0 + 2, 0, 1, 0)
+      nrm.setXYZ(i0 + 3, 0, 1, 0)
       cursor += 1
     }
     for (let i = 0; i < count - 1; i += 1) {
-      const a = (base + i) * 2
-      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+      const a = (base + i) * TRAIL_VERTS
+      const b = a + TRAIL_VERTS
+      indices.push(
+        a,
+        a + 2,
+        b,
+        a + 2,
+        b + 2,
+        b,
+        a + 1,
+        b + 1,
+        a + 3,
+        a + 3,
+        b + 1,
+        b + 3,
+        a + 2,
+        a + 3,
+        b + 2,
+        a + 3,
+        b + 3,
+        b + 2,
+      )
     }
+    const head = (base + count - 1) * TRAIL_VERTS
+    indices.push(head, head + 1, head + 2, head + 1, head + 3, head + 2)
   }
 
   pos.needsUpdate = true
@@ -534,8 +597,8 @@ function ChaseCamera({
       lastMode.current = mode
       if (mode === 'match') {
         const fwd = headingForward(player.heading)
-        pos.current.set(player.x - fwd.x * 5.5 + fwd.z * 0.18, 2.35, player.z - fwd.z * 5.5 - fwd.x * 0.18)
-        look.current.set(player.x + fwd.x * 3.4, 0.78, player.z + fwd.z * 3.4)
+        pos.current.set(player.x - fwd.x * 6.05 + fwd.z * 0.18, 2.72, player.z - fwd.z * 6.05 - fwd.x * 0.18)
+        look.current.set(player.x + fwd.x * 3.15, 0.7, player.z + fwd.z * 3.15)
       }
     }
     if (mode === 'menu') {
@@ -552,16 +615,16 @@ function ChaseCamera({
       return
     }
     const fwd = headingForward(player.heading)
-    const back = player.alive ? 5.5 : 8.4
-    const height = player.alive ? 2.35 : 4.6
+    const back = player.alive ? 6.05 : 8.4
+    const height = player.alive ? 2.72 : 4.6
     const desired = new THREE.Vector3(
       player.x - fwd.x * back + fwd.z * 0.18,
       height,
       player.z - fwd.z * back - fwd.x * 0.18,
     )
-    pos.current.lerp(desired, 1 - Math.exp(-dt * 8.4))
-    const target = new THREE.Vector3(player.x + fwd.x * 3.4, 0.78, player.z + fwd.z * 3.4)
-    look.current.lerp(target, 1 - Math.exp(-dt * 9))
+    pos.current.lerp(desired, 1 - Math.exp(-dt * 12.5))
+    const target = new THREE.Vector3(player.x + fwd.x * 3.15, 0.7, player.z + fwd.z * 3.15)
+    look.current.lerp(target, 1 - Math.exp(-dt * 13))
     const shake = shakeRef.current
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.35 : 0
     const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.22 : 0

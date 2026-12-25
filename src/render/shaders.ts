@@ -83,10 +83,10 @@ varying vec3 vView;
 void main() {
   float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 1.6);
   float crest = smoothstep(0.72, 1.0, vLift);
-  float body = mix(0.18, 0.72, vLift);
-  float fade = smoothstep(0.0, 0.18, vAge) * mix(0.25, 1.0, vAge);
+  float body = mix(0.26, 0.76, vLift);
+  float fade = smoothstep(0.0, 0.18, vAge) * mix(0.42, 1.0, vAge);
   vec3 col = uColor * (body + crest * 1.35 + fres * 0.55 + uBoost * 0.35);
-  float alpha = fade * mix(0.22, 0.92, vLift);
+  float alpha = fade * mix(0.48, 0.92, vLift);
   if (alpha < 0.03) discard;
   gl_FragColor = vec4(col, alpha);
 }
