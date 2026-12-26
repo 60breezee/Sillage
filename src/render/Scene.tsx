@@ -59,16 +59,67 @@ function SkyDome() {
 }
 
 function Floor() {
+  const mesh = useRef<THREE.Mesh>(null)
+  const { gl, scene, camera, size } = useThree()
+  const target = useMemo(
+    () =>
+      new THREE.WebGLRenderTarget(1024, 512, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+      }),
+    [],
+  )
+  const reflectCam = useMemo(() => new THREE.PerspectiveCamera(), [])
+  const texMatrix = useMemo(() => new THREE.Matrix4(), [])
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: floorVertex,
         fragmentShader: floorFragment,
+        uniforms: {
+          uReflect: { value: target.texture },
+          uTexMatrix: { value: texMatrix },
+        },
       }),
-    [],
+    [target, texMatrix],
   )
+
+  useFrame(() => {
+    if (!mesh.current || !(camera instanceof THREE.PerspectiveCamera)) return
+    const reflectorPosition = new THREE.Vector3(0, 0.01, 0)
+    const normal = new THREE.Vector3(0, 1, 0)
+    const view = new THREE.Vector3().subVectors(reflectorPosition, camera.position)
+    if (view.dot(normal) > 0) return
+
+    view.reflect(normal).negate()
+    view.add(reflectorPosition)
+    reflectCam.position.copy(view)
+
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position)
+    const targetVec = reflectorPosition.clone().sub(look).reflect(normal).negate().add(reflectorPosition)
+    reflectCam.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(normal)
+    reflectCam.lookAt(targetVec)
+    reflectCam.fov = camera.fov
+    reflectCam.aspect = size.width / Math.max(1, size.height)
+    reflectCam.near = camera.near
+    reflectCam.far = camera.far
+    reflectCam.updateProjectionMatrix()
+    reflectCam.updateMatrixWorld()
+
+    texMatrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+    texMatrix.multiply(reflectCam.projectionMatrix)
+    texMatrix.multiply(reflectCam.matrixWorldInverse)
+
+    mesh.current.visible = false
+    const previous = gl.getRenderTarget()
+    gl.setRenderTarget(target)
+    gl.render(scene, reflectCam)
+    gl.setRenderTarget(previous)
+    mesh.current.visible = true
+  })
+
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} material={mat}>
+    <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
       <planeGeometry args={[ARENA_HALF_W * 2, ARENA_HALF_D * 2]} />
     </mesh>
   )
@@ -82,7 +133,7 @@ function Stadium() {
       new THREE.LineBasicMaterial({
         color: '#3ad7f0',
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.22,
       }),
     [],
   )
@@ -199,7 +250,7 @@ function fillTeamTrail(
       nrm.setXYZ(i0 + 2, 0, 1, 0)
       nrm.setXYZ(i0 + 3, 0, 1, 0)
 
-      const glow = 0.95
+      const glow = 0.52
       rPos.setXYZ(i0, x - nx * glow, 0.03, z - nz * glow)
       rPos.setXYZ(i0 + 1, x + nx * glow, 0.03, z + nz * glow)
       rPos.setXYZ(i0 + 2, x - nx * glow * 0.18, 0.03, z - nz * glow * 0.18)
@@ -251,7 +302,7 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
       }),
     [],
   )
@@ -264,7 +315,7 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.NormalBlending,
       }),
     [],
   )
@@ -331,7 +382,7 @@ function BikeModel({
   return (
     <group ref={group} scale={1.55}>
       <mesh geometry={geos.body} castShadow={false} frustumCulled={false}>
-        <meshPhysicalMaterial color="#1c2430" roughness={0.16} metalness={0.72} clearcoat={0.8} clearcoatRoughness={0.18} />
+        <meshPhysicalMaterial color="#2a3544" roughness={0.14} metalness={0.8} clearcoat={1} clearcoatRoughness={0.06} />
       </mesh>
       <mesh geometry={geos.rider}>
         <meshStandardMaterial color="#07090c" roughness={0.38} metalness={0.28} />
@@ -492,34 +543,34 @@ function ChaseCamera({
       lastMode.current = mode
       if (mode === 'match') {
         const fwd = headingForward(player.heading)
-        pos.current.set(player.x - fwd.x * 5.1 + fwd.z * 1.25, 3.05, player.z - fwd.z * 5.1 - fwd.x * 1.25)
-        look.current.set(player.x + fwd.x * 2.4, 0.8, player.z + fwd.z * 2.4)
+        pos.current.set(player.x - fwd.x * 6.9 + fwd.z * 1.45, 3.55, player.z - fwd.z * 6.9 - fwd.x * 1.45)
+        look.current.set(player.x + fwd.x * 5.2, 0.95, player.z + fwd.z * 5.2)
       }
     }
     if (mode === 'menu') {
       const t = clock.elapsedTime * 0.08
-      const desired = new THREE.Vector3(Math.sin(t) * 18, 4.6, Math.cos(t) * 22)
+      const desired = new THREE.Vector3(Math.sin(t) * 10, 5.4, 18)
       pos.current.lerp(desired, 1 - Math.exp(-dt * 1.4))
-      look.current.lerp(new THREE.Vector3(0, 2.4, 0), 0.08)
+      look.current.lerp(new THREE.Vector3(8, 2.2, 0), 0.08)
       camera.position.copy(pos.current)
       camera.lookAt(look.current)
       if (camera instanceof THREE.PerspectiveCamera) {
-        camera.fov = 50
+        camera.fov = 48
         camera.updateProjectionMatrix()
       }
       return
     }
     const fwd = headingForward(player.heading)
-    const back = player.alive ? 5.1 : 7.4
-    const height = player.alive ? 3.05 : 4.8
-    const side = player.alive ? 1.25 : 0.4
+    const back = player.alive ? 6.9 : 9.4
+    const height = player.alive ? 3.55 : 5.6
+    const side = player.alive ? 1.45 : 0.5
     const desired = new THREE.Vector3(
       player.x - fwd.x * back + fwd.z * side,
       height,
       player.z - fwd.z * back - fwd.x * side,
     )
     pos.current.lerp(desired, 1 - Math.exp(-dt * 10))
-    const target = new THREE.Vector3(player.x + fwd.x * 2.4, 0.8, player.z + fwd.z * 2.4)
+    const target = new THREE.Vector3(player.x + fwd.x * 5.2, 0.95, player.z + fwd.z * 5.2)
     look.current.lerp(target, 1 - Math.exp(-dt * 11))
     const shake = shakeRef.current
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.28 : 0
@@ -528,7 +579,7 @@ function ChaseCamera({
     camera.lookAt(look.current)
     camera.rotateZ(-player.turnVisual * 0.08)
     if (camera instanceof THREE.PerspectiveCamera) {
-      const targetFov = player.boostActive || player.dashTimer > 0 ? 60 : 52
+      const targetFov = player.boostActive || player.dashTimer > 0 ? 56 : 48
       camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 8))
       camera.updateProjectionMatrix()
     }
@@ -551,10 +602,11 @@ export function Scene({
   return (
     <>
       <color attach="background" args={['#02060a']} />
-      <fog attach="fog" args={['#03080e', 48, 130]} />
-      <ambientLight intensity={0.28} color="#9ec4d4" />
-      <directionalLight position={[-8, 16, -6]} intensity={1.15} color="#e7f6ff" />
-      <directionalLight position={[6, 8, 10]} intensity={0.35} color="#7fdfff" />
+      <fog attach="fog" args={['#02060a', 62, 150]} />
+      <hemisphereLight args={['#8eb8c8', '#04070a', 0.42]} />
+      <ambientLight intensity={0.16} color="#7aa0b0" />
+      <directionalLight position={[-10, 18, 6]} intensity={1.45} color="#e7f6ff" />
+      <directionalLight position={[8, 7, -12]} intensity={0.42} color="#4ec8dc" />
       <SkyDome />
       <Floor />
       <Stadium />

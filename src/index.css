@@ -151,12 +151,14 @@ canvas {
 
 .filament {
   display: block;
-  width: 42px;
+  width: 46px;
   height: 1px;
 }
 
 .filament.bleu { background: linear-gradient(90deg, transparent, var(--bleu)); }
 .filament.rouge { background: linear-gradient(90deg, var(--rouge), transparent); }
+.filament.bleu.outer { background: linear-gradient(90deg, transparent, var(--bleu)); }
+.filament.rouge.outer { background: linear-gradient(90deg, var(--rouge), transparent); }
 
 .clock {
   color: #f7fbff;
@@ -191,16 +193,16 @@ canvas {
 .boost-hud {
   position: absolute;
   left: 50%;
-  bottom: calc(22px + var(--safe-bottom));
+  bottom: calc(20px + var(--safe-bottom));
   transform: translateX(-50%);
-  width: min(340px, 42vw);
+  width: min(280px, 36vw);
   text-align: center;
 }
 
 .boost-track {
-  height: 10px;
-  border: 1px solid rgba(46, 233, 255, 0.55);
-  background: rgba(4, 12, 16, 0.55);
+  height: 8px;
+  border: 1px solid rgba(46, 233, 255, 0.75);
+  background: rgba(2, 8, 12, 0.55);
   overflow: hidden;
 }
 
@@ -218,32 +220,6 @@ canvas {
   font-size: 11px;
   letter-spacing: 0.28em;
 }
-
-.powers {
-  position: absolute;
-  right: calc(18px + var(--safe-right));
-  bottom: calc(22px + var(--safe-bottom));
-  display: flex;
-  gap: 10px;
-}
-
-.power {
-  width: 64px;
-  text-align: center;
-  color: #9eb4c0;
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
-
-.power i {
-  display: block;
-  height: 2px;
-  margin-top: 4px;
-  background: var(--bleu);
-  transform-origin: left center;
-}
-
-.power.ready { color: #e7f7fb; }
 
 .toast {
   position: absolute;
@@ -308,7 +284,6 @@ canvas {
 .mobile-controls { display: none; }
 
 @media (pointer: coarse), (max-width: 900px) {
-  .powers { display: none; }
   .boost-hud { display: none; }
 
   .mobile-controls {

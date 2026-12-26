@@ -3,8 +3,8 @@
 export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.1, z: -2.44 }
 export const TRAIL_RIBBON_BOTTOM = 0.02
 export const TRAIL_HEAD_TOP = 0.72
-export const TRAIL_RIBBON_TOP = 1.55
-export const TRAIL_HALF_WIDTH = 0.1
+export const TRAIL_RIBBON_TOP = 1.38
+export const TRAIL_HALF_WIDTH = 0.055
 export const TRAIL_BACK = -TRAIL_EMITTER_LOCAL.z
 export const TRAIL_RISE_BACK = 2.58
 export const TRAIL_FULL_BACK = 3.05
