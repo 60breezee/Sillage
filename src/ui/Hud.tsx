@@ -57,7 +57,7 @@ export function MatchHud({
         <div className="boost-track">
           <i style={{ width: `${Math.max(0, Math.min(100, hud.energy))}%` }} />
         </div>
-        <span>BOOST</span>
+        <span>B O O S T</span>
       </div>
 
       <div className="powers" data-hud="abilities">

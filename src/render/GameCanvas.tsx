@@ -1,5 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import * as THREE from 'three'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {
   EMPTY_INPUT,
   consumeSteps,
@@ -29,6 +34,43 @@ export interface HudSnapshot {
   playerAlive: boolean
   playerHeading: number
   countdown: number
+}
+
+function PostFX() {
+  const { gl, scene, camera, size } = useThree()
+  const bundle = useMemo(() => {
+    const composer = new EffectComposer(gl)
+    const renderPass = new RenderPass(scene, camera)
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.74, 0.45, 0.84)
+    const output = new OutputPass()
+    composer.addPass(renderPass)
+    composer.addPass(bloom)
+    composer.addPass(output)
+    return { composer, bloom }
+  }, [gl, scene, camera])
+
+  useEffect(() => {
+    const compact = size.width < 900
+    bundle.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+    bundle.composer.setSize(size.width, size.height)
+    const scale = compact ? 0.5 : 0.62
+    bundle.bloom.setSize(Math.max(1, size.width * scale), Math.max(1, size.height * scale))
+    bundle.bloom.threshold = 0.9
+    bundle.bloom.strength = compact ? 0.48 : 0.55
+    bundle.bloom.radius = 0.4
+  }, [bundle, size])
+
+  useEffect(() => {
+    return () => {
+      bundle.composer.dispose()
+    }
+  }, [bundle])
+
+  useFrame(() => {
+    bundle.composer.render()
+  }, 1)
+
+  return null
 }
 
 function Telemetry() {
@@ -199,6 +241,9 @@ export function GameCanvas({
       camera={{ fov: 56, near: 0.1, far: 280, position: [0, 14, 26] }}
       onCreated={({ gl }) => {
         gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+        gl.toneMapping = THREE.ACESFilmicToneMapping
+        gl.toneMappingExposure = 1.02
+        gl.outputColorSpace = THREE.SRGBColorSpace
       }}
     >
       <SimLoop
@@ -211,6 +256,7 @@ export function GameCanvas({
         burstRef={burstRef}
       />
       <Scene matchRef={matchRef} mode={mode} shakeRef={shakeRef} burstRef={burstRef} />
+      <PostFX />
       <Telemetry />
     </Canvas>
   )

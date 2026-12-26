@@ -1,20 +1,23 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export const WHEEL_RADIUS = 0.5
-export const REAR_WHEEL_Z = -1.02
-export const FRONT_WHEEL_Z = 1.05
+export const WHEEL_RADIUS = 0.56
+export const REAR_WHEEL_Z = -1.12
+export const FRONT_WHEEL_Z = 1.16
+export const BIKE_SCALE = 1.78
 
 function solid(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  if (geo.index) geo.computeVertexNormals()
   const flat = geo.index ? geo.toNonIndexed() : geo
-  if (!flat.attributes.normal) flat.computeVertexNormals()
+  flat.deleteAttribute('uv')
+  flat.deleteAttribute('uv1')
+  flat.computeVertexNormals()
   return flat
 }
 
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const merged = mergeGeometries(parts.map(solid), false)
   if (!merged) throw new Error('fusion de géométrie impossible')
+  merged.computeVertexNormals()
   return merged
 }
 
@@ -34,122 +37,148 @@ function place(
   return geo
 }
 
+type Station = {
+  z: number
+  hw: number
+  yb: number
+  yt: number
+  ridge: number
+}
+
+function hullGeometry(stations: Station[]): THREE.BufferGeometry {
+  const ring = (s: Station): Array<[number, number, number]> => {
+    const mid = (s.yb + s.yt) * 0.5
+    return [
+      [-s.hw * 0.42, s.yb, s.z],
+      [-s.hw, s.yb + 0.04, s.z],
+      [-s.hw, mid, s.z],
+      [-s.hw * 0.78, s.yt - 0.04, s.z],
+      [-s.ridge, s.yt, s.z],
+      [s.ridge, s.yt, s.z],
+      [s.hw * 0.78, s.yt - 0.04, s.z],
+      [s.hw, mid, s.z],
+      [s.hw, s.yb + 0.04, s.z],
+      [s.hw * 0.42, s.yb, s.z],
+    ]
+  }
+
+  const positions: number[] = []
+  const pushTri = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+  ) => {
+    positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2])
+  }
+
+  for (let i = 0; i < stations.length - 1; i += 1) {
+    const a = ring(stations[i])
+    const b = ring(stations[i + 1])
+    for (let k = 0; k < a.length; k += 1) {
+      const n = (k + 1) % a.length
+      pushTri(a[k], b[k], a[n])
+      pushTri(a[n], b[k], b[n])
+    }
+  }
+
+  const cap = (station: Station, flip: boolean) => {
+    const pts = ring(station)
+    const c: [number, number, number] = [0, (station.yb + station.yt) * 0.5, station.z]
+    for (let k = 0; k < pts.length; k += 1) {
+      const n = (k + 1) % pts.length
+      if (flip) pushTri(c, pts[n], pts[k])
+      else pushTri(c, pts[k], pts[n])
+    }
+  }
+  cap(stations[0], true)
+  cap(stations[stations.length - 1], false)
+
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+function torus(radius: number, tube: number, radial = 10, tubular = 36, arc = Math.PI * 2) {
+  return new THREE.TorusGeometry(radius, tube, radial, tubular, arc)
+}
+
 export function createObsidianBike() {
-  const profile = new THREE.Shape()
-  profile.moveTo(-1.08, 0.3)
-  profile.bezierCurveTo(-1.16, 0.48, -1.02, 0.68, -0.72, 0.74)
-  profile.bezierCurveTo(-0.38, 0.82, -0.05, 0.86, 0.28, 0.8)
-  profile.bezierCurveTo(0.62, 0.72, 0.96, 0.58, 1.2, 0.44)
-  profile.lineTo(1.24, 0.34)
-  profile.bezierCurveTo(0.9, 0.26, 0.35, 0.2, -0.15, 0.2)
-  profile.bezierCurveTo(-0.62, 0.2, -0.95, 0.24, -1.08, 0.3)
-  profile.closePath()
+  const hull = hullGeometry([
+    { z: -1.02, hw: 0.42, yb: 0.38, yt: 0.62, ridge: 0.16 },
+    { z: -0.72, hw: 0.62, yb: 0.28, yt: 0.74, ridge: 0.22 },
+    { z: -0.38, hw: 0.7, yb: 0.22, yt: 0.8, ridge: 0.24 },
+    { z: -0.02, hw: 0.72, yb: 0.2, yt: 0.82, ridge: 0.26 },
+    { z: 0.42, hw: 0.66, yb: 0.22, yt: 0.76, ridge: 0.22 },
+    { z: 0.88, hw: 0.5, yb: 0.26, yt: 0.64, ridge: 0.16 },
+    { z: 1.24, hw: 0.3, yb: 0.32, yt: 0.5, ridge: 0.1 },
+    { z: 1.46, hw: 0.12, yb: 0.36, yt: 0.44, ridge: 0.04 },
+  ])
 
-  const fairing = new THREE.ExtrudeGeometry(profile, {
-    depth: 0.62,
-    bevelEnabled: true,
-    bevelThickness: 0.055,
-    bevelSize: 0.05,
-    bevelSegments: 3,
-    curveSegments: 16,
-  })
-  fairing.translate(0, 0, -0.31)
-  fairing.rotateY(-Math.PI / 2)
+  const canopy = hullGeometry([
+    { z: -0.18, hw: 0.2, yb: 0.68, yt: 0.78, ridge: 0.08 },
+    { z: 0.18, hw: 0.22, yb: 0.7, yt: 0.84, ridge: 0.09 },
+    { z: 0.52, hw: 0.16, yb: 0.64, yt: 0.74, ridge: 0.06 },
+  ])
 
-  const nose = new THREE.SphereGeometry(0.24, 16, 12)
-  nose.scale(0.82, 0.46, 1.4)
-  place(nose, 0, 0.4, 1.04)
+  const haunchL = new THREE.BoxGeometry(0.12, 0.3, 0.7)
+  place(haunchL, -0.62, 0.5, -0.38, 0, 0, 0.18)
+  const haunchR = new THREE.BoxGeometry(0.12, 0.3, 0.7)
+  place(haunchR, 0.62, 0.5, -0.38, 0, 0, -0.18)
 
-  const tank = new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58)
-  tank.scale(1.05, 0.52, 1.4)
-  place(tank, 0, 0.68, 0.1)
+  const skirtL = new THREE.BoxGeometry(0.1, 0.18, 1.45)
+  place(skirtL, -0.64, 0.32, 0.04, 0, 0, 0.06)
+  const skirtR = new THREE.BoxGeometry(0.1, 0.18, 1.45)
+  place(skirtR, 0.64, 0.32, 0.04, 0, 0, -0.06)
 
-  const rearCowl = new THREE.SphereGeometry(0.32, 20, 16)
-  rearCowl.scale(1.28, 0.7, 1.22)
-  place(rearCowl, 0, 0.58, -0.78)
+  const nose = new THREE.BoxGeometry(0.28, 0.12, 0.34)
+  place(nose, 0, 0.36, 1.22, -0.18)
 
-  const haunchL = new THREE.SphereGeometry(0.18, 14, 12)
-  haunchL.scale(0.78, 0.95, 1.45)
-  place(haunchL, -0.24, 0.52, -0.6)
-  const haunchR = new THREE.SphereGeometry(0.18, 14, 12)
-  haunchR.scale(0.78, 0.95, 1.45)
-  place(haunchR, 0.24, 0.52, -0.6)
+  const body = merge([hull, canopy, haunchL, haunchR, skirtL, skirtR, nose])
 
-  const tailCap = new THREE.SphereGeometry(0.2, 16, 12)
-  tailCap.scale(1.15, 0.55, 0.7)
-  place(tailCap, 0, 0.5, -1.02)
+  const blade = (x: number, z: number, len: number, tilt: number) => {
+    const geo = new THREE.BoxGeometry(0.018, 0.028, len)
+    return place(geo, x, 0.5, z, 0, 0, tilt)
+  }
+  const accents = merge([
+    blade(-0.66, -0.04, 1.05, 0.48),
+    blade(0.66, -0.04, 1.05, -0.48),
+    blade(-0.62, 0.46, 0.62, 0.36),
+    blade(0.62, 0.46, 0.62, -0.36),
+    place(new THREE.BoxGeometry(0.38, 0.016, 0.016), 0, 0.56, -1.0),
+    place(new THREE.BoxGeometry(0.02, 0.018, 0.78), 0, 0.84, 0.06),
+    place(new THREE.BoxGeometry(0.18, 0.016, 0.02), 0, 0.42, 1.4),
+  ])
 
-  const fender = new THREE.TorusGeometry(0.42, 0.07, 8, 18, Math.PI)
-  fender.rotateY(Math.PI / 2)
-  fender.rotateZ(Math.PI)
-  place(fender, 0, 0.5, -1.02)
-
-  const flankL = new THREE.BoxGeometry(0.08, 0.22, 1.15)
-  place(flankL, -0.34, 0.42, -0.05, 0, 0, 0.18)
-  const flankR = new THREE.BoxGeometry(0.08, 0.22, 1.15)
-  place(flankR, 0.34, 0.42, -0.05, 0, 0, -0.18)
-
-  const belly = new THREE.BoxGeometry(0.42, 0.1, 1.25)
-  place(belly, 0, 0.26, 0.0)
-
-  const screen = new THREE.BoxGeometry(0.3, 0.14, 0.035)
-  place(screen, 0, 0.76, 0.64, -0.5)
-
-  const forkL = new THREE.CylinderGeometry(0.024, 0.024, 0.64, 8)
-  place(forkL, -0.11, 0.5, 0.94, 0.4)
-  const forkR = new THREE.CylinderGeometry(0.024, 0.024, 0.64, 8)
-  place(forkR, 0.11, 0.5, 0.94, 0.4)
-
-  const body = merge([fairing, nose, tank, rearCowl, haunchL, haunchR, tailCap, fender, flankL, flankR, belly, screen, forkL, forkR])
-
-  const stripeL = new THREE.BoxGeometry(0.02, 0.03, 1.7)
-  place(stripeL, -0.33, 0.5, 0.02)
-  const stripeR = new THREE.BoxGeometry(0.02, 0.03, 1.7)
-  place(stripeR, 0.33, 0.5, 0.02)
-  const spine = new THREE.BoxGeometry(0.022, 0.016, 1.05)
-  place(spine, 0, 0.84, -0.02)
-  const tailLight = new THREE.BoxGeometry(0.46, 0.045, 0.035)
-  place(tailLight, 0, 0.6, -1.12)
-  const tailL = new THREE.BoxGeometry(0.03, 0.03, 0.42)
-  place(tailL, -0.28, 0.56, -0.92)
-  const tailR = new THREE.BoxGeometry(0.03, 0.03, 0.42)
-  place(tailR, 0.28, 0.56, -0.92)
-  const cowlL = new THREE.BoxGeometry(0.018, 0.22, 0.028)
-  place(cowlL, -0.22, 0.58, -1.08, 0.15, 0, 0.35)
-  const cowlR = new THREE.BoxGeometry(0.018, 0.22, 0.028)
-  place(cowlR, 0.22, 0.58, -1.08, 0.15, 0, -0.35)
-  const haunchLineL = new THREE.BoxGeometry(0.016, 0.018, 0.55)
-  place(haunchLineL, -0.3, 0.62, -0.62)
-  const haunchLineR = new THREE.BoxGeometry(0.016, 0.018, 0.55)
-  place(haunchLineR, 0.3, 0.62, -0.62)
-  const brow = new THREE.BoxGeometry(0.24, 0.016, 0.028)
-  place(brow, 0, 0.48, 1.18)
-  const accents = merge([stripeL, stripeR, spine, tailLight, tailL, tailR, brow, cowlL, cowlR, haunchLineL, haunchLineR])
-
-  const tire = new THREE.TorusGeometry(WHEEL_RADIUS - 0.065, 0.072, 10, 28)
+  const tire = torus(WHEEL_RADIUS - 0.08, 0.1, 12, 40)
   tire.rotateY(Math.PI / 2)
-  const rim = new THREE.CylinderGeometry(0.26, 0.26, 0.09, 18)
-  rim.rotateZ(Math.PI / 2)
-  const hub = new THREE.CylinderGeometry(0.085, 0.085, 0.16, 12)
-  hub.rotateZ(Math.PI / 2)
-  const wheel = merge([tire, rim, hub])
+  const lip = torus(WHEEL_RADIUS - 0.2, 0.03, 8, 32)
+  lip.rotateY(Math.PI / 2)
+  const wheel = merge([tire, lip])
 
-  const outer = new THREE.TorusGeometry(WHEEL_RADIUS - 0.01, 0.014, 8, 40)
-  outer.rotateY(Math.PI / 2)
-  const inner = new THREE.TorusGeometry(WHEEL_RADIUS - 0.16, 0.01, 8, 32)
-  inner.rotateY(Math.PI / 2)
-  const rings = merge([outer, inner])
+  const sideL = torus(WHEEL_RADIUS - 0.015, 0.007, 8, 48)
+  sideL.rotateY(Math.PI / 2)
+  sideL.translate(-0.11, 0, 0)
+  const sideR = torus(WHEEL_RADIUS - 0.015, 0.007, 8, 48)
+  sideR.rotateY(Math.PI / 2)
+  sideR.translate(0.11, 0, 0)
+  const innerL = torus(WHEEL_RADIUS - 0.2, 0.006, 8, 40)
+  innerL.rotateY(Math.PI / 2)
+  innerL.translate(-0.1, 0, 0)
+  const innerR = torus(WHEEL_RADIUS - 0.2, 0.006, 8, 40)
+  innerR.rotateY(Math.PI / 2)
+  innerR.translate(0.1, 0, 0)
 
-  const torso = new THREE.CapsuleGeometry(0.11, 0.26, 4, 8)
-  place(torso, 0, 0.9, -0.1, 1.05)
-  const helmet = new THREE.SphereGeometry(0.135, 14, 10)
-  helmet.scale(1, 0.9, 1.1)
-  place(helmet, 0, 1.08, 0.16)
-  const armL = new THREE.CapsuleGeometry(0.038, 0.26, 3, 6)
-  place(armL, -0.16, 0.8, 0.2, 1.25)
-  const armR = new THREE.CapsuleGeometry(0.038, 0.26, 3, 6)
-  place(armR, 0.16, 0.8, 0.2, 1.25)
-  const rider = merge([torso, helmet, armL, armR])
+  const bandA = torus(WHEEL_RADIUS + 0.012, 0.009, 8, 40, Math.PI * 1.4)
+  bandA.rotateY(Math.PI / 2)
+  bandA.rotateX(-0.42)
+  bandA.translate(-0.048, 0, 0)
+  const bandB = torus(WHEEL_RADIUS + 0.012, 0.009, 8, 40, Math.PI * 1.4)
+  bandB.rotateY(Math.PI / 2)
+  bandB.rotateX(-0.42)
+  bandB.translate(0.048, 0, 0)
 
-  return { body, accents, wheel, rings, rider }
+  const rings = merge([sideL, sideR, innerL, innerR, bandA, bandB])
+
+  return { body, accents, wheel, rings }
 }
