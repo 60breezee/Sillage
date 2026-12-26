@@ -23,8 +23,6 @@ import {
 import {
   floorFragment,
   floorVertex,
-  reflectFragment,
-  reflectVertex,
   skyFragment,
   skyVertex,
   trailFragment,
@@ -36,6 +34,8 @@ const TEAM_COLOR: Record<Team, string> = {
   bleu: '#2ee9ff',
   rouge: '#ff8a22',
 }
+
+const reflectPass = { current: false }
 
 const TRAIL_VERTS = 4
 const MAX_TRAIL_SAMPLES = 6 * TRAIL_CAPACITY
@@ -61,14 +61,17 @@ function SkyDome() {
 function Floor() {
   const mesh = useRef<THREE.Mesh>(null)
   const { gl, scene, camera, size } = useThree()
-  const target = useMemo(
-    () =>
-      new THREE.WebGLRenderTarget(1024, 512, {
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-      }),
-    [],
-  )
+  const target = useMemo(() => {
+    const compact =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches)
+    return new THREE.WebGLRenderTarget(compact ? 1024 : 1600, compact ? 512 : 800, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      generateMipmaps: false,
+    })
+  }, [])
   const reflectCam = useMemo(() => new THREE.PerspectiveCamera(), [])
   const texMatrix = useMemo(() => new THREE.Matrix4(), [])
   const mat = useMemo(
@@ -80,6 +83,10 @@ function Floor() {
           uReflect: { value: target.texture },
           uTexMatrix: { value: texMatrix },
         },
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 2,
       }),
     [target, texMatrix],
   )
@@ -112,8 +119,10 @@ function Floor() {
 
     mesh.current.visible = false
     const previous = gl.getRenderTarget()
+    reflectPass.current = true
     gl.setRenderTarget(target)
     gl.render(scene, reflectCam)
+    reflectPass.current = false
     gl.setRenderTarget(previous)
     mesh.current.visible = true
   })
@@ -156,21 +165,12 @@ function makeTrailGeometry() {
   return geo
 }
 
-function fillTeamTrail(
-  match: MatchState,
-  team: Team,
-  wall: THREE.BufferGeometry,
-  reflect: THREE.BufferGeometry,
-) {
+function fillTeamTrail(match: MatchState, team: Team, wall: THREE.BufferGeometry) {
   const pos = wall.getAttribute('position') as THREE.BufferAttribute
   const lift = wall.getAttribute('aLift') as THREE.BufferAttribute
   const age = wall.getAttribute('aAge') as THREE.BufferAttribute
   const nrm = wall.getAttribute('normal') as THREE.BufferAttribute
-  const rPos = reflect.getAttribute('position') as THREE.BufferAttribute
-  const rLift = reflect.getAttribute('aLift') as THREE.BufferAttribute
-  const rAge = reflect.getAttribute('aAge') as THREE.BufferAttribute
   const indices: number[] = []
-  const rIndices: number[] = []
   let cursor = 0
 
   for (const bike of match.bikes) {
@@ -256,29 +256,14 @@ function fillTeamTrail(
       age.setX(i0 + 3, a)
       nrm.setXYZ(i0, -nx, 0, -nz)
       nrm.setXYZ(i0 + 1, nx, 0, nz)
-      nrm.setXYZ(i0 + 2, 0, 1, 0)
-      nrm.setXYZ(i0 + 3, 0, 1, 0)
-
-      const glow = 0.34
-      rPos.setXYZ(i0, x - nx * glow, 0.03, z - nz * glow)
-      rPos.setXYZ(i0 + 1, x + nx * glow, 0.03, z + nz * glow)
-      rPos.setXYZ(i0 + 2, x - nx * glow * 0.18, 0.03, z - nz * glow * 0.18)
-      rPos.setXYZ(i0 + 3, x + nx * glow * 0.18, 0.03, z + nz * glow * 0.18)
-      rLift.setX(i0, 0)
-      rLift.setX(i0 + 1, 0)
-      rLift.setX(i0 + 2, 1)
-      rLift.setX(i0 + 3, 1)
-      rAge.setX(i0, a)
-      rAge.setX(i0 + 1, a)
-      rAge.setX(i0 + 2, a)
-      rAge.setX(i0 + 3, a)
+      nrm.setXYZ(i0 + 2, -nx, 0, -nz)
+      nrm.setXYZ(i0 + 3, nx, 0, nz)
       cursor += 1
     }
     for (let i = 0; i < count - 1; i += 1) {
       const a = (base + i) * TRAIL_VERTS
       const b = a + TRAIL_VERTS
       indices.push(a, a + 2, b, a + 2, b + 2, b, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3, a + 2, a + 3, b + 2, a + 3, b + 3, b + 2)
-      rIndices.push(a, a + 2, b, a + 2, b + 2, b, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3)
     }
     const head = (base + count - 1) * TRAIL_VERTS
     indices.push(head, head + 1, head + 2, head + 1, head + 3, head + 2)
@@ -288,30 +273,31 @@ function fillTeamTrail(
   lift.needsUpdate = true
   age.needsUpdate = true
   nrm.needsUpdate = true
-  rPos.needsUpdate = true
-  rLift.needsUpdate = true
-  rAge.needsUpdate = true
   wall.setIndex(indices)
   wall.setDrawRange(0, indices.length)
-  reflect.setIndex(rIndices)
-  reflect.setDrawRange(0, rIndices.length)
 }
 
 function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
   const bleu = useMemo(() => makeTrailGeometry(), [])
   const rouge = useMemo(() => makeTrailGeometry(), [])
-  const bleuGlow = useMemo(() => makeTrailGeometry(), [])
-  const rougeGlow = useMemo(() => makeTrailGeometry(), [])
   const bleuMat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: trailVertex,
         fragmentShader: trailFragment,
-        uniforms: { uColor: { value: new THREE.Color(TEAM_COLOR.bleu) }, uBoost: { value: 0 } },
-        transparent: true,
-        depthWrite: false,
+        uniforms: {
+          uColor: { value: new THREE.Color(TEAM_COLOR.bleu) },
+          uBoost: { value: 0 },
+          uMirror: { value: 0 },
+        },
+        transparent: false,
+        depthWrite: true,
         side: THREE.DoubleSide,
         blending: THREE.NormalBlending,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
       }),
     [],
   )
@@ -320,53 +306,38 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
       new THREE.ShaderMaterial({
         vertexShader: trailVertex,
         fragmentShader: trailFragment,
-        uniforms: { uColor: { value: new THREE.Color(TEAM_COLOR.rouge) }, uBoost: { value: 0 } },
-        transparent: true,
-        depthWrite: false,
+        uniforms: {
+          uColor: { value: new THREE.Color(TEAM_COLOR.rouge) },
+          uBoost: { value: 0 },
+          uMirror: { value: 0 },
+        },
+        transparent: false,
+        depthWrite: true,
         side: THREE.DoubleSide,
         blending: THREE.NormalBlending,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -4,
       }),
     [],
   )
-  const bleuReflect = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: reflectVertex,
-        fragmentShader: reflectFragment,
-        uniforms: { uColor: { value: new THREE.Color(TEAM_COLOR.bleu) } },
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  )
-  const rougeReflect = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: reflectVertex,
-        fragmentShader: reflectFragment,
-        uniforms: { uColor: { value: new THREE.Color(TEAM_COLOR.rouge) } },
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-      }),
-    [],
-  )
-
+  bleuMat.onBeforeRender = () => {
+    bleuMat.uniforms.uMirror.value = reflectPass.current ? 1 : 0
+  }
+  rougeMat.onBeforeRender = () => {
+    rougeMat.uniforms.uMirror.value = reflectPass.current ? 1 : 0
+  }
   useFrame(() => {
     const match = matchRef.current
-    fillTeamTrail(match, 'bleu', bleu, bleuGlow)
-    fillTeamTrail(match, 'rouge', rouge, rougeGlow)
+    fillTeamTrail(match, 'bleu', bleu)
+    fillTeamTrail(match, 'rouge', rouge)
     bleuMat.uniforms.uBoost.value = match.bikes.some((b) => b.team === 'bleu' && b.boostActive) ? 1 : 0
     rougeMat.uniforms.uBoost.value = match.bikes.some((b) => b.team === 'rouge' && b.boostActive) ? 1 : 0
   })
 
   return (
     <group>
-      <mesh geometry={bleuGlow} material={bleuReflect} frustumCulled={false} renderOrder={1} />
-      <mesh geometry={rougeGlow} material={rougeReflect} frustumCulled={false} renderOrder={1} />
       <mesh geometry={bleu} material={bleuMat} frustumCulled={false} renderOrder={2} />
       <mesh geometry={rouge} material={rougeMat} frustumCulled={false} renderOrder={2} />
     </group>
@@ -379,10 +350,10 @@ function makeHaloTexture() {
   canvas.height = 128
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
-  const gradient = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
-  gradient.addColorStop(0, 'rgba(255,255,255,0.9)')
-  gradient.addColorStop(0.28, 'rgba(255,255,255,0.32)')
-  gradient.addColorStop(0.62, 'rgba(255,255,255,0.08)')
+  const gradient = ctx.createRadialGradient(64, 64, 1, 64, 64, 60)
+  gradient.addColorStop(0, 'rgba(255,255,255,0.55)')
+  gradient.addColorStop(0.22, 'rgba(255,255,255,0.18)')
+  gradient.addColorStop(0.55, 'rgba(255,255,255,0.04)')
   gradient.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, 128, 128)
@@ -398,17 +369,25 @@ function makeEnvTexture() {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
   const sky = ctx.createLinearGradient(0, 0, 0, 128)
-  sky.addColorStop(0, '#163040')
-  sky.addColorStop(0.42, '#0a1218')
-  sky.addColorStop(1, '#030507')
+  sky.addColorStop(0, '#0a1820')
+  sky.addColorStop(0.42, '#05080c')
+  sky.addColorStop(1, '#010203')
   ctx.fillStyle = sky
   ctx.fillRect(0, 0, 256, 128)
-  ctx.fillStyle = 'rgba(90, 220, 245, 0.55)'
-  ctx.fillRect(28, 18, 70, 6)
-  ctx.fillStyle = 'rgba(255, 170, 70, 0.28)'
-  ctx.fillRect(150, 36, 54, 5)
-  ctx.fillStyle = 'rgba(230, 245, 255, 0.4)'
-  ctx.fillRect(90, 8, 36, 4)
+  ctx.fillStyle = 'rgba(235, 252, 255, 1)'
+  ctx.fillRect(2, 3, 150, 10)
+  ctx.fillStyle = 'rgba(255, 236, 200, 0.95)'
+  ctx.fillRect(148, 10, 96, 7)
+  ctx.fillStyle = 'rgba(255, 255, 255, 1)'
+  ctx.fillRect(48, 0, 96, 6)
+  ctx.fillStyle = 'rgba(140, 220, 240, 0.7)'
+  ctx.fillRect(0, 42, 256, 5)
+  ctx.fillStyle = 'rgba(245, 252, 255, 0.9)'
+  ctx.fillRect(12, 18, 52, 5)
+  ctx.fillStyle = 'rgba(190, 236, 248, 0.7)'
+  ctx.fillRect(180, 24, 58, 4)
+  ctx.fillStyle = 'rgba(90, 190, 220, 0.45)'
+  ctx.fillRect(0, 58, 256, 8)
   const texture = new THREE.CanvasTexture(canvas)
   texture.mapping = THREE.EquirectangularReflectionMapping
   texture.needsUpdate = true
@@ -438,13 +417,13 @@ function BikeModel({
     <group ref={group} scale={1.55}>
       <mesh geometry={geos.body} castShadow={false} frustumCulled={false}>
         <meshPhysicalMaterial
-          color="#243140"
-          roughness={0.12}
-          metalness={0.88}
+          color="#070b10"
+          roughness={0.032}
+          metalness={0.98}
           clearcoat={1}
-          clearcoatRoughness={0.05}
+          clearcoatRoughness={0.016}
           envMap={env ?? undefined}
-          envMapIntensity={1.15}
+          envMapIntensity={4.1}
         />
       </mesh>
       <mesh geometry={geos.rider}>
@@ -462,12 +441,12 @@ function BikeModel({
             <meshBasicMaterial color={color} toneMapped={false} side={THREE.DoubleSide} />
           </mesh>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -WHEEL_RADIUS + 0.025, 0]}>
-            <planeGeometry args={[1.7, 1.7]} />
+            <planeGeometry args={[1.15, 1.15]} />
             <meshBasicMaterial
               map={halo ?? undefined}
               color={color}
               transparent
-              opacity={0.55}
+              opacity={0.22}
               depthWrite={false}
               blending={THREE.AdditiveBlending}
               toneMapped={false}
@@ -480,9 +459,18 @@ function BikeModel({
 }
 
 function BikeFleet({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
+  const { gl } = useThree()
   const geos = useMemo(() => createObsidianBike(), [])
   const halo = useMemo(() => makeHaloTexture(), [])
-  const env = useMemo(() => makeEnvTexture(), [])
+  const env = useMemo(() => {
+    const raw = makeEnvTexture()
+    if (!raw) return null
+    const pmrem = new THREE.PMREMGenerator(gl)
+    const target = pmrem.fromEquirectangular(raw)
+    pmrem.dispose()
+    raw.dispose()
+    return target.texture
+  }, [gl])
   const bikes = matchRef.current.bikes
   return (
     <group>
@@ -602,6 +590,7 @@ function ChaseCamera({
   const pos = useRef(new THREE.Vector3(0, 12, 24))
   const look = useRef(new THREE.Vector3(0, 1.2, 0))
   const lastMode = useRef(mode)
+  const rim = useRef<THREE.PointLight>(null)
   useFrame(({ clock }, dt) => {
     const match = matchRef.current
     const player = match.bikes[0]
@@ -609,8 +598,8 @@ function ChaseCamera({
       lastMode.current = mode
       if (mode === 'match') {
         const fwd = headingForward(player.heading)
-        pos.current.set(player.x - fwd.x * 6.9 + fwd.z * 1.45, 3.55, player.z - fwd.z * 6.9 - fwd.x * 1.45)
-        look.current.set(player.x + fwd.x * 5.2, 0.95, player.z + fwd.z * 5.2)
+        pos.current.set(player.x - fwd.x * 7.2 + fwd.z * 0.28, 2.72, player.z - fwd.z * 7.2 - fwd.x * 0.28)
+        look.current.set(player.x + fwd.x * 6.4, 0.82, player.z + fwd.z * 6.4)
       }
     }
     if (mode === 'menu') {
@@ -620,6 +609,7 @@ function ChaseCamera({
       look.current.lerp(new THREE.Vector3(8, 2.2, 0), 0.08)
       camera.position.copy(pos.current)
       camera.lookAt(look.current)
+      if (rim.current) rim.current.position.set(camera.position.x, camera.position.y + 1.4, camera.position.z)
       if (camera instanceof THREE.PerspectiveCamera) {
         camera.fov = 48
         camera.updateProjectionMatrix()
@@ -627,22 +617,23 @@ function ChaseCamera({
       return
     }
     const fwd = headingForward(player.heading)
-    const back = player.alive ? 6.9 : 9.4
-    const height = player.alive ? 3.55 : 5.6
-    const side = player.alive ? 1.45 : 0.5
+    const back = player.alive ? 7.2 : 9.4
+    const height = player.alive ? 2.72 : 5.6
+    const side = player.alive ? 0.28 : 0.5
     const desired = new THREE.Vector3(
       player.x - fwd.x * back + fwd.z * side,
       height,
       player.z - fwd.z * back - fwd.x * side,
     )
     pos.current.lerp(desired, 1 - Math.exp(-dt * 10))
-    const target = new THREE.Vector3(player.x + fwd.x * 5.2, 0.95, player.z + fwd.z * 5.2)
+    const target = new THREE.Vector3(player.x + fwd.x * 6.4, 0.82, player.z + fwd.z * 6.4)
     look.current.lerp(target, 1 - Math.exp(-dt * 11))
     const shake = shakeRef.current
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 0.28 : 0
     const sy = shake > 0 ? (Math.random() - 0.5) * shake * 0.16 : 0
     camera.position.set(pos.current.x + sx, pos.current.y + sy, pos.current.z)
     camera.lookAt(look.current)
+    if (rim.current) rim.current.position.set(camera.position.x, camera.position.y + 1.15, camera.position.z)
     camera.rotateZ(-player.turnVisual * 0.08)
     if (camera instanceof THREE.PerspectiveCamera) {
       const targetFov = player.boostActive || player.dashTimer > 0 ? 56 : 48
@@ -651,7 +642,7 @@ function ChaseCamera({
     }
     if (shakeRef.current > 0) shakeRef.current = Math.max(0, shakeRef.current - dt * 2.4)
   })
-  return null
+  return <pointLight ref={rim} intensity={118} distance={26} decay={2} color="#f4fcff" />
 }
 
 export function Scene({
@@ -669,12 +660,24 @@ export function Scene({
     <>
       <color attach="background" args={['#02060a']} />
       <fog attach="fog" args={['#02060a', 62, 150]} />
-      <hemisphereLight args={['#8eb8c8', '#04070a', 0.55]} />
-      <ambientLight intensity={0.22} color="#7aa0b0" />
-      <directionalLight position={[-10, 18, 6]} intensity={1.55} color="#e7f6ff" />
-      <directionalLight position={[8, 7, -12]} intensity={0.55} color="#7ad7ea" />
-      <directionalLight position={[0, 4, 10]} intensity={0.35} color="#d7f4ff" />
+      <hemisphereLight args={['#6a98a8', '#020406', 0.16]} />
+      <ambientLight intensity={0.035} color="#3a5c68" />
+      <directionalLight position={[-10, 18, 6]} intensity={1.05} color="#e7f6ff" />
+      <directionalLight position={[8, 7, -12]} intensity={0.32} color="#7ad7ea" />
+      <directionalLight position={[0, 4.2, 11]} intensity={0.28} color="#f2fbff" />
+      <directionalLight position={[-5, 2.6, -9]} intensity={0.78} color="#d7f6ff" />
+      <directionalLight position={[4, 2.2, 8]} intensity={0.48} color="#e8f6ff" />
+      <directionalLight position={[0, 2.8, -16]} intensity={0.72} color="#f2fbff" />
+      <directionalLight position={[0, 6.8, 0]} intensity={0.36} color="#b7e4ee" />
+      <directionalLight position={[36, 7.5, 4]} intensity={0.85} color="#8fd4e4" />
+      <directionalLight position={[-36, 7.5, -4]} intensity={0.85} color="#8fd4e4" />
+      <directionalLight position={[6, 6.5, 30]} intensity={0.55} color="#7ec8d8" />
+      <directionalLight position={[-6, 6.5, -30]} intensity={0.55} color="#7ec8d8" />
       <pointLight position={[0, 6, 0]} intensity={18} distance={90} color="#6aa8b8" />
+      <pointLight position={[-38, 5.2, 0]} intensity={9} distance={32} color="#7ec8d6" />
+      <pointLight position={[38, 5.2, 0]} intensity={9} distance={32} color="#7ec8d6" />
+      <pointLight position={[0, 5.2, -28]} intensity={8} distance={30} color="#86d0dc" />
+      <pointLight position={[0, 5.2, 28]} intensity={8} distance={30} color="#86d0dc" />
       <SkyDome />
       <Floor />
       <Stadium />

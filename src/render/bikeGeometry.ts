@@ -6,15 +6,15 @@ export const REAR_WHEEL_Z = -1.02
 export const FRONT_WHEEL_Z = 1.05
 
 function solid(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const next = geo.index ? geo.toNonIndexed() : geo
-  next.computeVertexNormals()
-  return next
+  if (geo.index) geo.computeVertexNormals()
+  const flat = geo.index ? geo.toNonIndexed() : geo
+  if (!flat.attributes.normal) flat.computeVertexNormals()
+  return flat
 }
 
 function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const merged = mergeGeometries(parts.map(solid), false)
   if (!merged) throw new Error('fusion de géométrie impossible')
-  merged.computeVertexNormals()
   return merged
 }
 
@@ -64,9 +64,20 @@ export function createObsidianBike() {
   tank.scale(1.05, 0.52, 1.4)
   place(tank, 0, 0.68, 0.1)
 
-  const rearCowl = new THREE.SphereGeometry(0.28, 16, 12)
-  rearCowl.scale(1.15, 0.55, 0.95)
+  const rearCowl = new THREE.SphereGeometry(0.32, 20, 16)
+  rearCowl.scale(1.28, 0.7, 1.22)
   place(rearCowl, 0, 0.58, -0.78)
+
+  const haunchL = new THREE.SphereGeometry(0.18, 14, 12)
+  haunchL.scale(0.78, 0.95, 1.45)
+  place(haunchL, -0.24, 0.52, -0.6)
+  const haunchR = new THREE.SphereGeometry(0.18, 14, 12)
+  haunchR.scale(0.78, 0.95, 1.45)
+  place(haunchR, 0.24, 0.52, -0.6)
+
+  const tailCap = new THREE.SphereGeometry(0.2, 16, 12)
+  tailCap.scale(1.15, 0.55, 0.7)
+  place(tailCap, 0, 0.5, -1.02)
 
   const fender = new THREE.TorusGeometry(0.42, 0.07, 8, 18, Math.PI)
   fender.rotateY(Math.PI / 2)
@@ -89,7 +100,7 @@ export function createObsidianBike() {
   const forkR = new THREE.CylinderGeometry(0.024, 0.024, 0.64, 8)
   place(forkR, 0.11, 0.5, 0.94, 0.4)
 
-  const body = merge([fairing, nose, tank, rearCowl, fender, flankL, flankR, belly, screen, forkL, forkR])
+  const body = merge([fairing, nose, tank, rearCowl, haunchL, haunchR, tailCap, fender, flankL, flankR, belly, screen, forkL, forkR])
 
   const stripeL = new THREE.BoxGeometry(0.02, 0.03, 1.7)
   place(stripeL, -0.33, 0.5, 0.02)
@@ -103,9 +114,17 @@ export function createObsidianBike() {
   place(tailL, -0.28, 0.56, -0.92)
   const tailR = new THREE.BoxGeometry(0.03, 0.03, 0.42)
   place(tailR, 0.28, 0.56, -0.92)
+  const cowlL = new THREE.BoxGeometry(0.018, 0.22, 0.028)
+  place(cowlL, -0.22, 0.58, -1.08, 0.15, 0, 0.35)
+  const cowlR = new THREE.BoxGeometry(0.018, 0.22, 0.028)
+  place(cowlR, 0.22, 0.58, -1.08, 0.15, 0, -0.35)
+  const haunchLineL = new THREE.BoxGeometry(0.016, 0.018, 0.55)
+  place(haunchLineL, -0.3, 0.62, -0.62)
+  const haunchLineR = new THREE.BoxGeometry(0.016, 0.018, 0.55)
+  place(haunchLineR, 0.3, 0.62, -0.62)
   const brow = new THREE.BoxGeometry(0.24, 0.016, 0.028)
   place(brow, 0, 0.48, 1.18)
-  const accents = merge([stripeL, stripeR, spine, tailLight, tailL, tailR, brow])
+  const accents = merge([stripeL, stripeR, spine, tailLight, tailL, tailR, brow, cowlL, cowlR, haunchLineL, haunchLineR])
 
   const tire = new THREE.TorusGeometry(WHEEL_RADIUS - 0.065, 0.072, 10, 28)
   tire.rotateY(Math.PI / 2)
@@ -115,9 +134,9 @@ export function createObsidianBike() {
   hub.rotateZ(Math.PI / 2)
   const wheel = merge([tire, rim, hub])
 
-  const outer = new THREE.TorusGeometry(WHEEL_RADIUS - 0.004, 0.026, 8, 36)
+  const outer = new THREE.TorusGeometry(WHEEL_RADIUS - 0.01, 0.014, 8, 40)
   outer.rotateY(Math.PI / 2)
-  const inner = new THREE.TorusGeometry(WHEEL_RADIUS - 0.155, 0.018, 8, 32)
+  const inner = new THREE.TorusGeometry(WHEEL_RADIUS - 0.16, 0.01, 8, 32)
   inner.rotateY(Math.PI / 2)
   const rings = merge([outer, inner])
 

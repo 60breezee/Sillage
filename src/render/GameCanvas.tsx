@@ -194,11 +194,11 @@ export function GameCanvas({
 
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={[1, 1.25]}
       gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
       camera={{ fov: 56, near: 0.1, far: 280, position: [0, 14, 26] }}
       onCreated={({ gl }) => {
-        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
       }}
     >
       <SimLoop
