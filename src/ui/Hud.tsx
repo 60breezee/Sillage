@@ -1,89 +1,72 @@
-import { SHIELD_COOLDOWN, EMP_COOLDOWN, DASH_COOLDOWN, difficultyLabel, formatClock, type Difficulty } from '../game'
+import { SHIELD_COOLDOWN, EMP_COOLDOWN, DASH_COOLDOWN, formatClock } from '../game'
 import type { HudSnapshot } from '../render/GameCanvas'
 
-function Ability({
+function Power({
   label,
-  keyName,
   cooldown,
   max,
-  active,
 }: {
   label: string
-  keyName: string
   cooldown: number
   max: number
-  active?: boolean
 }) {
   const ready = cooldown <= 0.02
   const fill = ready ? 1 : 1 - cooldown / max
   return (
-    <div className={`ability ${ready ? 'ready' : ''} ${active ? 'active' : ''}`} data-ability={keyName}>
-      <span className="ability-key">{keyName}</span>
-      <span className="ability-label">{label}</span>
-      <span className="ability-fill" style={{ transform: `scaleY(${fill})` }} />
+    <div className={`power ${ready ? 'ready' : ''}`} aria-label={label}>
+      <span>{label}</span>
+      <i style={{ transform: `scaleX(${fill})` }} />
     </div>
   )
 }
 
 export function MatchHud({
   hud,
-  difficulty,
   paused,
   onPause,
-  onRestart,
 }: {
   hud: HudSnapshot
-  difficulty: Difficulty
   paused: boolean
   onPause: () => void
-  onRestart: () => void
 }) {
   const countdownLabel =
     hud.countdown > 0.05 ? String(Math.max(1, Math.ceil(hud.countdown))) : hud.countdown > 0 ? 'GO' : null
   return (
     <div className="hud">
-      <div className="scoreboard" data-hud="scoreboard">
-        <div className="score bleu">
-          <span className="pill-team">BLEU</span>
-          <strong>{hud.scoreBleu}</strong>
-        </div>
-        <div className="clock">
-          <strong>{formatClock(hud.remaining)}</strong>
-          <span>PREMIER À 30 · {difficultyLabel(difficulty).toUpperCase()}</span>
-        </div>
-        <div className="score rouge">
-          <strong>{hud.scoreRouge}</strong>
-          <span className="pill-team">ROUGE</span>
-        </div>
+      <div className="scoreline" data-hud="scoreboard">
+        <span className="team bleu">BLEU {hud.scoreBleu}</span>
+        <span className="filament bleu" />
+        <span className="clock">{formatClock(hud.remaining)}</span>
+        <span className="filament rouge" />
+        <span className="team rouge">{hud.scoreRouge} ROUGE</span>
       </div>
 
-      <div className="hud-tools">
-        <button type="button" className="icon-btn" onClick={onPause} aria-label={paused ? 'Reprendre' : 'Pause'}>
-          {paused ? '▶' : '❚❚'}
-        </button>
-        <button type="button" className="icon-btn" onClick={onRestart} aria-label="Recommencer">
-          ↺
-        </button>
-      </div>
+      <button
+        type="button"
+        className="pause-btn"
+        onClick={onPause}
+        aria-label={paused ? 'Reprendre' : 'Pause'}
+      >
+        <span />
+        <span />
+      </button>
 
-      <div className="energy" data-hud="energy">
-        <span>Énergie</span>
-        <div className="energy-bar">
+      <div className="boost-hud" data-hud="energy">
+        <div className="boost-track">
           <i style={{ width: `${Math.max(0, Math.min(100, hud.energy))}%` }} />
         </div>
+        <span>BOOST</span>
       </div>
 
-      <div className="abilities" data-hud="abilities">
-        <Ability label="Bouclier" keyName="Q" cooldown={hud.shieldCooldown} max={SHIELD_COOLDOWN} />
-        <Ability label="Onde" keyName="E" cooldown={hud.empCooldown} max={EMP_COOLDOWN} />
-        <Ability label="Dash" keyName="F" cooldown={hud.dashCooldown} max={DASH_COOLDOWN} />
-        <Ability label="Boost" keyName="Espace" cooldown={0} max={1} active={hud.boostActive} />
+      <div className="powers" data-hud="abilities">
+        <Power label="Bouclier" cooldown={hud.shieldCooldown} max={SHIELD_COOLDOWN} />
+        <Power label="Onde" cooldown={hud.empCooldown} max={EMP_COOLDOWN} />
+        <Power label="Dash" cooldown={hud.dashCooldown} max={DASH_COOLDOWN} />
       </div>
 
       {hud.toast ? (
         <div className="toast" data-hud="toast">
-          <strong>ÉLIMINATION !</strong>
-          <span>{hud.toast}</span>
+          {hud.toast}
         </div>
       ) : null}
 

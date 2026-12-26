@@ -57,6 +57,7 @@ export interface Bike {
   dashTimer: number
   boostActive: boolean
   speedBuffTimer: number
+  grinding: boolean
   trail: TrailBuffer
   spawnX: number
   spawnZ: number

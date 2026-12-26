@@ -11,6 +11,8 @@ import {
   ENERGY_MAX,
   ENERGY_REGEN,
   FIXED_DT,
+  GRIND_ENERGY,
+  GRIND_MULT,
   INVULN_DURATION,
   LIGHTNING_ENERGY,
   MATCH_COUNTDOWN,
@@ -27,9 +29,9 @@ import {
   TURN_RATE,
   WIN_SCORE,
 } from './constants'
-import { SPAWNS, createObstacles } from './arena'
+import { PICKUP_ZONES, SPAWNS, createObstacles } from './arena'
 import { thinkBot } from './bots'
-import { clampInsideArena, findTrailHit, hitsArenaWall, hitsObstacle } from './collision'
+import { clampInsideArena, findTrailHit, hitsArenaWall, hitsObstacle, isGrinding } from './collision'
 import { clamp, dist, headingForward, wrapAngle } from './math'
 import { rngRange } from './rng'
 import { rebuildHazardGrid } from './hazard'
@@ -75,6 +77,7 @@ function makeBike(id: number): Bike {
     dashTimer: 0,
     boostActive: false,
     speedBuffTimer: 0,
+    grinding: false,
     trail: createTrail(),
     spawnX: spawn.x,
     spawnZ: spawn.z,
@@ -115,14 +118,17 @@ function spawnPickup(state: MatchState): void {
   if (live >= MAX_PICKUPS) return
   let placed = false
   for (let attempt = 0; attempt < 12 && !placed; attempt += 1) {
-    const rx = rngRange(state.rngState, -36, 36)
+    const zoneRoll = rngRange(state.rngState, 0, PICKUP_ZONES.length)
+    state.rngState = zoneRoll.state
+    const zone = PICKUP_ZONES[Math.min(PICKUP_ZONES.length - 1, Math.floor(zoneRoll.value))]
+    const rx = rngRange(state.rngState, -3.2, 3.2)
     state.rngState = rx.state
-    const rz = rngRange(state.rngState, -26, 26)
+    const rz = rngRange(state.rngState, -3.2, 3.2)
     state.rngState = rz.state
     const kindRoll = rngRange(state.rngState, 0, 1)
     state.rngState = kindRoll.state
-    const x = rx.value
-    const z = rz.value
+    const x = zone.x + rx.value
+    const z = zone.z + rz.value
     if (hitsObstacle(x, z, state.obstacles, 1.6)) continue
     let blocked = false
     for (const p of state.pickups) {
@@ -150,6 +156,7 @@ function currentSpeed(bike: Bike): number {
   if (bike.speedBuffTimer > 0) speed *= SPEED_BUFF_MULT
   if (bike.boostActive) speed *= BOOST_MULT
   if (bike.dashTimer > 0) speed *= DASH_MULT
+  if (bike.grinding) speed *= GRIND_MULT
   return speed
 }
 
@@ -225,6 +232,7 @@ function respawnBike(bike: Bike): void {
   bike.dashTimer = 0
   bike.boostActive = false
   bike.speedBuffTimer = 0
+  bike.grinding = false
   bike.turnVisual = 0
   clearTrail(bike.trail)
 }
@@ -292,6 +300,7 @@ function stepBike(state: MatchState, bike: Bike, input: BikeInput, dt: number): 
   const turn = clamp(input.turn, -1, 1)
   bike.turnVisual = turn
   bike.heading = wrapAngle(bike.heading + turn * TURN_RATE * dt)
+  bike.grinding = isGrinding(state, bike)
 
   const wantsBoost = input.boost && bike.energy > 0.5
   bike.boostActive = wantsBoost
@@ -299,6 +308,9 @@ function stepBike(state: MatchState, bike: Bike, input: BikeInput, dt: number): 
     bike.energy = Math.max(0, bike.energy - BOOST_DRAIN * dt)
   } else {
     bike.energy = Math.min(ENERGY_MAX, bike.energy + ENERGY_REGEN * dt)
+  }
+  if (bike.grinding) {
+    bike.energy = Math.min(ENERGY_MAX, bike.energy + GRIND_ENERGY * dt)
   }
 
   bike.speed = currentSpeed(bike)

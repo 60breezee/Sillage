@@ -133,13 +133,7 @@ export default function App() {
         />
       ) : (
         <>
-          <MatchHud
-            hud={hud}
-            difficulty={difficulty}
-            paused={paused}
-            onPause={() => setPaused((p) => !p)}
-            onRestart={startMatch}
-          />
+          <MatchHud hud={hud} paused={paused} onPause={() => setPaused((p) => !p)} />
           {isMobile ? <MobileControls controls={controlsRef.current} energy={hud.energy} /> : null}
           {hud.ended && hud.winner ? (
             <EndModal

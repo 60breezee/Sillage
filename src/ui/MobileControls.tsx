@@ -29,21 +29,23 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
   }
 
   useEffect(() => {
-    const timer = window.setTimeout(hideHint, 2400)
+    const timer = window.setTimeout(hideHint, 2200)
     return () => window.clearTimeout(timer)
   }, [])
 
+  const zone = window.innerWidth * 0.46
   const sideFor = (clientX: number, startX: number): 'left' | 'right' => {
     const delta = clientX - startX
-    if (Math.abs(delta) > 18) return delta < 0 ? 'left' : 'right'
-    return clientX < window.innerWidth / 2 ? 'left' : 'right'
+    if (Math.abs(delta) > 16) return delta < 0 ? 'left' : 'right'
+    return clientX < zone / 2 ? 'left' : 'right'
   }
 
   const onSteerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-mobile-control]')) return
+    if (e.clientX > zone) return
     e.preventDefault()
     pointers.current.set(e.pointerId, {
-      side: e.clientX < window.innerWidth / 2 ? 'left' : 'right',
+      side: e.clientX < zone / 2 ? 'left' : 'right',
       startX: e.clientX,
     })
     e.currentTarget.setPointerCapture(e.pointerId)
@@ -87,26 +89,16 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
       onPointerUp={onSteerUp}
       onPointerCancel={onSteerUp}
     >
-      {hint ? <div className="steer-hint">Touchez gauche ou droite</div> : null}
+      {hint ? <div className="steer-hint">Pouce gauche pour diriger</div> : null}
       <div className="mobile-abilities">
-        <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier Q" {...bind('bouclier')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3.2 19 6v5.1c0 4.3-2.8 7.4-7 8.7-4.2-1.3-7-4.4-7-8.7V6l7-2.8Z" />
-          </svg>
-          <span>Q</span>
+        <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier" {...bind('bouclier')}>
+          Bouclier
         </button>
-        <button type="button" className="touch-btn small" data-mobile-control="e" aria-label="Onde E" {...bind('emp')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 12.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8Z" />
-            <path d="M7.4 8.2a6.2 6.2 0 0 0 0 7.6M16.6 8.2a6.2 6.2 0 0 1 0 7.6M4.6 5.6a10 10 0 0 0 0 12.8M19.4 5.6a10 10 0 0 1 0 12.8" />
-          </svg>
-          <span>E</span>
+        <button type="button" className="touch-btn small" data-mobile-control="e" aria-label="Onde" {...bind('emp')}>
+          Onde
         </button>
-        <button type="button" className="touch-btn small" data-mobile-control="f" aria-label="Dash F" {...bind('dash')}>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 12h11.2M12.2 6.8 18.8 12l-6.6 5.2" />
-          </svg>
-          <span>F</span>
+        <button type="button" className="touch-btn small" data-mobile-control="f" aria-label="Dash" {...bind('dash')}>
+          Dash
         </button>
         <button type="button" className="touch-btn boost" data-mobile-control="boost" {...bind('boost')}>
           <i className="boost-fill" style={{ width: `${fill}%` }} />

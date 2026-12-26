@@ -39,6 +39,10 @@ export const EMP_PUSH = 2.4
 export const DASH_DURATION = 0.3
 export const DASH_COOLDOWN = 5.6
 export const SPEED_BUFF_DURATION = 1.8
+export const GRIND_GAP = 0.78
+export const GRIND_MULT = 1.14
+export const GRIND_ENERGY = 16
+export const GRIND_PARALLEL = 0.42
 
 export const PICKUP_RADIUS = 1.35
 export const MAX_PICKUPS = 4

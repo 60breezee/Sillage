@@ -17,19 +17,16 @@ export function EndModal({
   return (
     <div className="modal-backdrop">
       <div className="modal" role="dialog" aria-labelledby="fin-titre">
-        <p className="eyebrow">Fin du match</p>
         <h2 id="fin-titre">{title}</h2>
         <p className="modal-score">
           Bleu {scoreBleu} — {scoreRouge} Rouge
         </p>
-        <div className="welcome-actions">
-          <button type="button" className="primary" onClick={onReplay}>
-            Rejouer
-          </button>
-          <button type="button" className="ghost" onClick={onChangeDifficulty}>
-            Changer de difficulté
-          </button>
-        </div>
+        <button type="button" className="primary" onClick={onReplay}>
+          Rejouer
+        </button>
+        <button type="button" className="ghost" onClick={onChangeDifficulty}>
+          Changer de difficulté
+        </button>
       </div>
     </div>
   )

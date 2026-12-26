@@ -3,6 +3,8 @@ import {
   ARENA_HALF_W,
   BIKE_RADIUS,
   EMPTY_INPUT,
+  GRIND_MULT,
+  BASE_SPEED,
   FIXED_DT,
   OWN_TRAIL_GRACE,
   WIN_SCORE,
@@ -15,6 +17,7 @@ import {
   findTrailHit,
   hashMatch,
   hitsArenaWall,
+  isGrinding,
   pushTrailPoint,
   stepMatch,
   thinkBot,
@@ -253,6 +256,24 @@ describe('pilotage des bots', () => {
     for (let i = 0; i < 36; i += 1) stepMatch(match, idle, FIXED_DT)
     expect(bot.alive).toBe(true)
     expect(Math.abs(bot.heading - headingBefore)).toBeGreaterThan(0.15)
+  })
+})
+
+describe('grinding le long d’un mur', () => {
+  it('accélère et recharge le boost près d’un mur parallèle', () => {
+    const match = createMatch({ seed: 11, openingCountdown: false })
+    match.countdown = 0
+    const bike = match.bikes[0]
+    bike.x = ARENA_HALF_W - BIKE_RADIUS - 0.35
+    bike.z = 0
+    bike.heading = 0
+    bike.energy = 40
+    bike.invulnTimer = 2
+    expect(isGrinding(match, bike)).toBe(true)
+    stepMatch(match, idle, FIXED_DT)
+    expect(bike.grinding).toBe(true)
+    expect(bike.speed).toBeCloseTo(BASE_SPEED * GRIND_MULT, 5)
+    expect(bike.energy).toBeGreaterThan(40)
   })
 })
 
