@@ -1,5 +1,24 @@
-import { formatClock } from '../game'
+import { DASH_COOLDOWN, EMP_COOLDOWN, SHIELD_COOLDOWN, formatClock } from '../game'
 import type { HudSnapshot } from '../render/GameCanvas'
+
+function Power({
+  label,
+  cooldown,
+  max,
+}: {
+  label: string
+  cooldown: number
+  max: number
+}) {
+  const ready = cooldown <= 0.02
+  const fill = ready ? 1 : 1 - cooldown / max
+  return (
+    <div className={`power ${ready ? 'ready' : ''}`} aria-label={label}>
+      <span>{label}</span>
+      <i style={{ transform: `scaleX(${fill})` }} />
+    </div>
+  )
+}
 
 export function MatchHud({
   hud,
@@ -39,6 +58,12 @@ export function MatchHud({
           <i style={{ width: `${Math.max(0, Math.min(100, hud.energy))}%` }} />
         </div>
         <span>BOOST</span>
+      </div>
+
+      <div className="powers" data-hud="abilities">
+        <Power label="Bouclier" cooldown={hud.shieldCooldown} max={SHIELD_COOLDOWN} />
+        <Power label="Onde" cooldown={hud.empCooldown} max={EMP_COOLDOWN} />
+        <Power label="Dash" cooldown={hud.dashCooldown} max={DASH_COOLDOWN} />
       </div>
 
       {hud.toast ? (

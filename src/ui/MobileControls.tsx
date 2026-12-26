@@ -89,6 +89,11 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
       onPointerUp={onSteerUp}
       onPointerCancel={onSteerUp}
     >
+      <div className="steer-pad" aria-hidden="true">
+        <span className="steer-arrow">‹</span>
+        <span className="steer-ring" />
+        <span className="steer-arrow">›</span>
+      </div>
       {hint ? <div className="steer-hint">Pouce gauche pour diriger</div> : null}
       <div className="mobile-abilities">
         <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier" {...bind('bouclier')}>

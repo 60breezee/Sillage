@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { ARENA_BLOCKS, ARENA_HALF_D, ARENA_HALF_W } from '../game'
 
-const WALL_H = 7.4
-const RIDGE_H = 13.6
+const WALL_H = 8.2
+const RIDGE_H = 14.2
 
 function beam(
   group: THREE.Group,
@@ -13,7 +13,7 @@ function beam(
   bx: number,
   by: number,
   bz: number,
-  thickness = 0.055,
+  thickness = 0.04,
 ) {
   const dir = new THREE.Vector3(bx - ax, by - ay, bz - az)
   const len = dir.length()
@@ -21,22 +21,6 @@ function beam(
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, thickness, len), material)
   mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5)
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize())
-  group.add(mesh)
-}
-
-function panel(
-  group: THREE.Group,
-  material: THREE.Material,
-  width: number,
-  height: number,
-  x: number,
-  y: number,
-  z: number,
-  rotY = 0,
-) {
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), material)
-  mesh.position.set(x, y, z)
-  mesh.rotation.y = rotY
   group.add(mesh)
 }
 
@@ -49,7 +33,7 @@ function diamond(
   rx: number,
   ry: number,
   axis: 'x' | 'z',
-  thickness = 0.07,
+  thickness = 0.06,
 ) {
   const pts =
     axis === 'x'
@@ -81,57 +65,54 @@ function invertedTriangle(
   r: number,
   axis: 'x' | 'z',
 ) {
-  const top = r * 0.62
-  const bot = -r * 0.78
-  const half = r * 0.7
+  const top = r * 0.58
+  const bot = -r * 0.72
+  const half = r * 0.66
   if (axis === 'x') {
-    beam(group, material, cx, cy + top, cz - half, cx, cy + top, cz + half, 0.08)
-    beam(group, material, cx, cy + top, cz + half, cx, cy + bot, cz, 0.08)
-    beam(group, material, cx, cy + bot, cz, cx, cy + top, cz - half, 0.08)
+    beam(group, material, cx, cy + top, cz - half, cx, cy + top, cz + half, 0.055)
+    beam(group, material, cx, cy + top, cz + half, cx, cy + bot, cz, 0.055)
+    beam(group, material, cx, cy + bot, cz, cx, cy + top, cz - half, 0.055)
   } else {
-    beam(group, material, cx - half, cy + top, cz, cx + half, cy + top, cz, 0.08)
-    beam(group, material, cx + half, cy + top, cz, cx, cy + bot, cz, 0.08)
-    beam(group, material, cx, cy + bot, cz, cx - half, cy + top, cz, 0.08)
+    beam(group, material, cx - half, cy + top, cz, cx + half, cy + top, cz, 0.055)
+    beam(group, material, cx + half, cy + top, cz, cx, cy + bot, cz, 0.055)
+    beam(group, material, cx, cy + bot, cz, cx - half, cy + top, cz, 0.055)
   }
-}
-
-function roofY(z: number): number {
-  const t = Math.min(1, Math.abs(z) / ARENA_HALF_D)
-  return RIDGE_H + (WALL_H - RIDGE_H) * t
 }
 
 export function createStadiumShell(): THREE.Group {
   const group = new THREE.Group()
   const wall = new THREE.MeshStandardMaterial({
-    color: '#05080c',
-    roughness: 0.78,
-    metalness: 0.22,
+    color: '#070b10',
+    roughness: 0.42,
+    metalness: 0.55,
     side: THREE.DoubleSide,
   })
-  const panelMat = new THREE.MeshStandardMaterial({
-    color: '#070b10',
+  const stand = new THREE.MeshStandardMaterial({
+    color: '#101820',
+    roughness: 0.34,
+    metalness: 0.66,
+  })
+  const facet = new THREE.MeshStandardMaterial({
+    color: '#16202a',
+    roughness: 0.32,
+    metalness: 0.68,
+  })
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#05080c',
     roughness: 0.7,
     metalness: 0.28,
     side: THREE.DoubleSide,
   })
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: '#0a1016',
-    roughness: 0.74,
-    metalness: 0.24,
-    side: THREE.DoubleSide,
-  })
-  const cyan = new THREE.MeshBasicMaterial({ color: '#3ad7f0', toneMapped: false })
+  const cyan = new THREE.MeshBasicMaterial({ color: '#5ce6f6', toneMapped: false })
   const cyanSoft = new THREE.MeshBasicMaterial({
-    color: '#1a8ea3',
+    color: '#176878',
     toneMapped: false,
-    transparent: true,
-    opacity: 0.85,
   })
   const glow = new THREE.MeshBasicMaterial({
-    color: '#7af4ff',
+    color: '#5ee7f5',
     toneMapped: false,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.42,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -140,72 +121,97 @@ export function createStadiumShell(): THREE.Group {
   const w = ARENA_HALF_W
   const d = ARENA_HALF_D
 
-  const addBox = (bw: number, bh: number, bd: number, x: number, y: number, z: number, mat = wall) => {
+  const addBox = (
+    bw: number,
+    bh: number,
+    bd: number,
+    x: number,
+    y: number,
+    z: number,
+    mat: THREE.Material = wall,
+    rotY = 0,
+  ) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat)
     mesh.position.set(x, y, z)
+    mesh.rotation.y = rotY
     group.add(mesh)
   }
 
-  addBox(0.8, WALL_H + 0.4, d * 2 + 1.6, -w - 0.4, (WALL_H + 0.4) * 0.5, 0)
-  addBox(0.8, WALL_H + 0.4, d * 2 + 1.6, w + 0.4, (WALL_H + 0.4) * 0.5, 0)
-  addBox(w * 2 + 1.6, WALL_H + 0.4, 0.8, 0, (WALL_H + 0.4) * 0.5, -d - 0.4)
-  addBox(w * 2 + 1.6, WALL_H + 0.4, 0.8, 0, (WALL_H + 0.4) * 0.5, d + 0.4)
+  addBox(1.4, WALL_H + 1.2, d * 2 + 4, -w - 2.4, (WALL_H + 1.2) * 0.5, 0)
+  addBox(1.4, WALL_H + 1.2, d * 2 + 4, w + 2.4, (WALL_H + 1.2) * 0.5, 0)
+  addBox(w * 2 + 4, WALL_H + 1.2, 1.4, 0, (WALL_H + 1.2) * 0.5, -d - 2.4)
+  addBox(w * 2 + 4, WALL_H + 1.2, 1.4, 0, (WALL_H + 1.2) * 0.5, d + 2.4)
 
   const roofShape = new THREE.Shape()
-  roofShape.moveTo(-d - 0.6, WALL_H)
+  roofShape.moveTo(-d - 1.2, WALL_H - 0.2)
   roofShape.lineTo(0, RIDGE_H)
-  roofShape.lineTo(d + 0.6, WALL_H)
-  roofShape.lineTo(d + 0.6, WALL_H + 0.28)
-  roofShape.lineTo(0, RIDGE_H + 0.28)
-  roofShape.lineTo(-d - 0.6, WALL_H + 0.28)
+  roofShape.lineTo(d + 1.2, WALL_H - 0.2)
+  roofShape.lineTo(d + 1.2, WALL_H + 0.35)
+  roofShape.lineTo(0, RIDGE_H + 0.4)
+  roofShape.lineTo(-d - 1.2, WALL_H + 0.35)
   roofShape.closePath()
-  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: w * 2 + 1.6, bevelEnabled: false })
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: w * 2 + 2.4, bevelEnabled: false })
   roofGeo.rotateY(Math.PI / 2)
-  roofGeo.translate(-w - 0.8, 0, 0)
+  roofGeo.translate(-w - 1.2, 0, 0)
   group.add(new THREE.Mesh(roofGeo, roofMat))
 
-  for (let x = -w + 4; x <= w - 4; x += 8) {
-    beam(group, cyanSoft, x, WALL_H, -d, x, RIDGE_H, 0, 0.04)
-    beam(group, cyanSoft, x, RIDGE_H, 0, x, WALL_H, d, 0.04)
-    beam(group, cyan, x, roofY(-d * 0.5), -d * 0.5, x + 4, roofY(-d * 0.5), -d * 0.5, 0.03)
+  const addStandRun = (alongX: boolean, sign: number) => {
+    for (let tier = 0; tier < 5; tier += 1) {
+      const rise = 1.15
+      const y = rise * 0.5 + tier * rise
+      const depth = 1.15
+      if (alongX) {
+        const z = sign * (d + 0.35 + tier * 0.42)
+        addBox(w * 2 - 1.2, rise, depth, 0, y, z, tier % 2 === 0 ? stand : facet)
+        beam(group, cyanSoft, -w + 1.2, y + rise * 0.48, sign * (d + 0.05), w - 1.2, y + rise * 0.48, sign * (d + 0.05), 0.03)
+      } else {
+        const x = sign * (w + 0.35 + tier * 0.42)
+        addBox(depth, rise, d * 2 - 1.2, x, y, 0, tier % 2 === 0 ? stand : facet)
+        beam(group, cyanSoft, sign * (w + 0.05), y + rise * 0.48, -d + 1.2, sign * (w + 0.05), y + rise * 0.48, d - 1.2, 0.03)
+      }
+    }
   }
-  beam(group, cyan, -w, RIDGE_H, 0, w, RIDGE_H, 0, 0.06)
-  beam(group, cyan, -w, WALL_H, -d, w, WALL_H, -d, 0.05)
-  beam(group, cyan, -w, WALL_H, d, w, WALL_H, d, 0.05)
-  beam(group, cyan, -w, WALL_H, -d, -w, WALL_H, d, 0.05)
-  beam(group, cyan, w, WALL_H, -d, w, WALL_H, d, 0.05)
+  addStandRun(true, -1)
+  addStandRun(true, 1)
+  addStandRun(false, -1)
+  addStandRun(false, 1)
 
-  for (let z = -d + 6; z <= d - 6; z += 8) {
-    beam(group, cyanSoft, -w, 0.2, z, -w, WALL_H, z, 0.035)
-    beam(group, cyanSoft, w, 0.2, z, w, WALL_H, z, 0.035)
-    panel(group, panelMat, 6.4, 4.6, -w + 0.02, 3.5, z, Math.PI / 2)
-    panel(group, panelMat, 6.4, 4.6, w - 0.02, 3.5, z, -Math.PI / 2)
-    diamond(group, cyanSoft, -w + 0.04, 3.6, z, 2.4, 1.7, 'x', 0.03)
-    diamond(group, cyanSoft, w - 0.04, 3.6, z, 2.4, 1.7, 'x', 0.03)
+  for (let z = -d + 5; z <= d - 5; z += 7.5) {
+    for (const sign of [-1, 1] as const) {
+      const x = sign * (w - 0.08)
+      addBox(0.42, 6.4, 0.55, x, 3.3, z, facet)
+      addBox(0.18, 5.6, 2.4, sign * (w - 0.28), 3.2, z, facet, sign * 0.18)
+      beam(group, cyanSoft, x, 0.4, z - 0.28, x, 6.4, z - 0.28, 0.025)
+      beam(group, cyanSoft, x, 6.4, z - 0.28, x, 6.4, z + 0.28, 0.025)
+    }
   }
 
-  for (let x = -w + 8; x <= w - 8; x += 10) {
-    beam(group, cyanSoft, x, 0.2, -d, x, WALL_H, -d, 0.035)
-    beam(group, cyanSoft, x, 0.2, d, x, WALL_H, d, 0.035)
+  for (let x = -w + 6; x <= w - 6; x += 8) {
+    for (const sign of [-1, 1] as const) {
+      const z = sign * (d - 0.08)
+      addBox(0.55, 6.4, 0.42, x, 3.3, z, facet)
+      beam(group, cyanSoft, x - 0.28, 0.4, z, x - 0.28, 6.4, z, 0.025)
+    }
   }
 
   for (const side of [-1, 1] as const) {
-    const x = side * (w - 0.06)
-    diamond(group, cyan, x, 5.4, 0, 7.4, 5.2, 'x', 0.09)
-    diamond(group, cyanSoft, x, 5.4, 0, 5.2, 3.6, 'x', 0.05)
-    invertedTriangle(group, cyan, x, 5.15, 0, 2.5, 'x')
-    const halo = new THREE.Mesh(new THREE.CircleGeometry(2.1, 28), glow)
-    halo.position.set(x - side * 0.04, 5.15, 0)
+    const x = side * (w + 0.02)
+    addBox(0.22, 7.2, 14.5, side * (w + 0.18), 4.5, 0, facet)
+    diamond(group, cyan, x, 4.6, 0, 6.2, 3.4, 'x', 0.09)
+    diamond(group, cyanSoft, x, 4.6, 0, 4.4, 2.4, 'x', 0.05)
+    invertedTriangle(group, cyan, x, 4.4, 0, 2.3, 'x')
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), glow)
+    halo.position.set(x - side * 0.05, 4.4, 0)
     halo.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2
     group.add(halo)
   }
 
   const obstacle = new THREE.MeshStandardMaterial({
     color: '#080d12',
-    roughness: 0.48,
-    metalness: 0.42,
+    roughness: 0.4,
+    metalness: 0.5,
   })
-  const lip = new THREE.MeshBasicMaterial({ color: '#1d6d7c', toneMapped: false })
+  const lip = new THREE.MeshBasicMaterial({ color: '#1a5c68', toneMapped: false })
   for (const block of ARENA_BLOCKS) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(block.hx * 2, 1.05, block.hz * 2), obstacle)
     mesh.position.set(block.x, 0.525, block.z)
@@ -214,26 +220,17 @@ export function createStadiumShell(): THREE.Group {
     const x1 = block.x + block.hx
     const z0 = block.z - block.hz
     const z1 = block.z + block.hz
-    beam(group, lip, x0, 1.06, z0, x1, 1.06, z0, 0.03)
-    beam(group, lip, x1, 1.06, z0, x1, 1.06, z1, 0.03)
-    beam(group, lip, x1, 1.06, z1, x0, 1.06, z1, 0.03)
-    beam(group, lip, x0, 1.06, z1, x0, 1.06, z0, 0.03)
+    beam(group, lip, x0, 1.06, z0, x1, 1.06, z0, 0.025)
+    beam(group, lip, x1, 1.06, z0, x1, 1.06, z1, 0.025)
+    beam(group, lip, x1, 1.06, z1, x0, 1.06, z1, 0.025)
+    beam(group, lip, x0, 1.06, z1, x0, 1.06, z0, 0.025)
   }
 
   return group
 }
 
 export function buildStadiumLines(): THREE.BufferGeometry {
-  const pts: number[] = []
-  const push = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => {
-    pts.push(x1, y1, z1, x2, y2, z2)
-  }
-  const w = ARENA_HALF_W
-  const d = ARENA_HALF_D
-  for (let x = -w + 4; x < w; x += 8) {
-    push(x, roofY(-d + 1.2) - 0.02, -d + 1.2, x, roofY(d - 1.2) - 0.02, d - 1.2)
-  }
   const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([], 3))
   return geo
 }

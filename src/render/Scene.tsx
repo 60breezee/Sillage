@@ -195,9 +195,18 @@ function fillTeamTrail(
       if (i === count - 1) {
         tx = hx
         tz = hz
-      } else if (i === count - 2) {
-        tx = tx * 0.4 + hx * 0.6
-        tz = tz * 0.4 + hz * 0.6
+      } else if (i > 0 && i < count - 1) {
+        const inX = p.x - prev.x
+        const inZ = p.z - prev.z
+        const outX = next.x - p.x
+        const outZ = next.z - p.z
+        const inLen = Math.hypot(inX, inZ) || 1
+        const outLen = Math.hypot(outX, outZ) || 1
+        const dot = (inX / inLen) * (outX / outLen) + (inZ / inLen) * (outZ / outLen)
+        if (dot < 0.92) {
+          tx = outX
+          tz = outZ
+        }
       }
       const len = Math.hypot(tx, tz) || 1
       tx /= len
@@ -250,7 +259,7 @@ function fillTeamTrail(
       nrm.setXYZ(i0 + 2, 0, 1, 0)
       nrm.setXYZ(i0 + 3, 0, 1, 0)
 
-      const glow = 0.52
+      const glow = 0.34
       rPos.setXYZ(i0, x - nx * glow, 0.03, z - nz * glow)
       rPos.setXYZ(i0 + 1, x + nx * glow, 0.03, z + nz * glow)
       rPos.setXYZ(i0 + 2, x - nx * glow * 0.18, 0.03, z - nz * glow * 0.18)
@@ -364,12 +373,58 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
   )
 }
 
+function makeHaloTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 128
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const gradient = ctx.createRadialGradient(64, 64, 2, 64, 64, 62)
+  gradient.addColorStop(0, 'rgba(255,255,255,0.9)')
+  gradient.addColorStop(0.28, 'rgba(255,255,255,0.32)')
+  gradient.addColorStop(0.62, 'rgba(255,255,255,0.08)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, 128, 128)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  return texture
+}
+
+function makeEnvTexture() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const sky = ctx.createLinearGradient(0, 0, 0, 128)
+  sky.addColorStop(0, '#163040')
+  sky.addColorStop(0.42, '#0a1218')
+  sky.addColorStop(1, '#030507')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, 256, 128)
+  ctx.fillStyle = 'rgba(90, 220, 245, 0.55)'
+  ctx.fillRect(28, 18, 70, 6)
+  ctx.fillStyle = 'rgba(255, 170, 70, 0.28)'
+  ctx.fillRect(150, 36, 54, 5)
+  ctx.fillStyle = 'rgba(230, 245, 255, 0.4)'
+  ctx.fillRect(90, 8, 36, 4)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.mapping = THREE.EquirectangularReflectionMapping
+  texture.needsUpdate = true
+  return texture
+}
+
 function BikeModel({
   bike,
   geos,
+  halo,
+  env,
 }: {
   bike: MatchState['bikes'][number]
   geos: ReturnType<typeof createObsidianBike>
+  halo: THREE.Texture | null
+  env: THREE.Texture | null
 }) {
   const group = useRef<THREE.Group>(null)
   const color = TEAM_COLOR[bike.team]
@@ -382,10 +437,18 @@ function BikeModel({
   return (
     <group ref={group} scale={1.55}>
       <mesh geometry={geos.body} castShadow={false} frustumCulled={false}>
-        <meshPhysicalMaterial color="#2a3544" roughness={0.14} metalness={0.8} clearcoat={1} clearcoatRoughness={0.06} />
+        <meshPhysicalMaterial
+          color="#243140"
+          roughness={0.12}
+          metalness={0.88}
+          clearcoat={1}
+          clearcoatRoughness={0.05}
+          envMap={env ?? undefined}
+          envMapIntensity={1.15}
+        />
       </mesh>
       <mesh geometry={geos.rider}>
-        <meshStandardMaterial color="#07090c" roughness={0.38} metalness={0.28} />
+        <meshStandardMaterial color="#0a0d11" roughness={0.34} metalness={0.35} envMap={env ?? undefined} envMapIntensity={0.4} />
       </mesh>
       <mesh geometry={geos.accents}>
         <meshBasicMaterial color={color} toneMapped={false} />
@@ -393,17 +456,18 @@ function BikeModel({
       {[REAR_WHEEL_Z, FRONT_WHEEL_Z].map((z) => (
         <group key={z} position={[0, WHEEL_RADIUS, z]}>
           <mesh geometry={geos.wheel}>
-            <meshStandardMaterial color="#0c1016" roughness={0.28} metalness={0.5} />
+            <meshStandardMaterial color="#10161d" roughness={0.24} metalness={0.62} envMap={env ?? undefined} envMapIntensity={0.7} />
           </mesh>
           <mesh geometry={geos.rings} frustumCulled={false}>
             <meshBasicMaterial color={color} toneMapped={false} side={THREE.DoubleSide} />
           </mesh>
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -WHEEL_RADIUS + 0.03, 0]}>
-            <circleGeometry args={[0.72, 18]} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -WHEEL_RADIUS + 0.025, 0]}>
+            <planeGeometry args={[1.7, 1.7]} />
             <meshBasicMaterial
+              map={halo ?? undefined}
               color={color}
               transparent
-              opacity={0.16}
+              opacity={0.55}
               depthWrite={false}
               blending={THREE.AdditiveBlending}
               toneMapped={false}
@@ -417,11 +481,13 @@ function BikeModel({
 
 function BikeFleet({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
   const geos = useMemo(() => createObsidianBike(), [])
+  const halo = useMemo(() => makeHaloTexture(), [])
+  const env = useMemo(() => makeEnvTexture(), [])
   const bikes = matchRef.current.bikes
   return (
     <group>
       {bikes.map((bike) => (
-        <BikeModel key={bike.id} bike={bike} geos={geos} />
+        <BikeModel key={bike.id} bike={bike} geos={geos} halo={halo} env={env} />
       ))}
     </group>
   )
@@ -603,10 +669,12 @@ export function Scene({
     <>
       <color attach="background" args={['#02060a']} />
       <fog attach="fog" args={['#02060a', 62, 150]} />
-      <hemisphereLight args={['#8eb8c8', '#04070a', 0.42]} />
-      <ambientLight intensity={0.16} color="#7aa0b0" />
-      <directionalLight position={[-10, 18, 6]} intensity={1.45} color="#e7f6ff" />
-      <directionalLight position={[8, 7, -12]} intensity={0.42} color="#4ec8dc" />
+      <hemisphereLight args={['#8eb8c8', '#04070a', 0.55]} />
+      <ambientLight intensity={0.22} color="#7aa0b0" />
+      <directionalLight position={[-10, 18, 6]} intensity={1.55} color="#e7f6ff" />
+      <directionalLight position={[8, 7, -12]} intensity={0.55} color="#7ad7ea" />
+      <directionalLight position={[0, 4, 10]} intensity={0.35} color="#d7f4ff" />
+      <pointLight position={[0, 6, 0]} intensity={18} distance={90} color="#6aa8b8" />
       <SkyDome />
       <Floor />
       <Stadium />
