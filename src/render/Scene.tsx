@@ -278,6 +278,8 @@ function fillTeamTrail(match: MatchState, team: Team, wall: THREE.BufferGeometry
 }
 
 function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
+  const { gl } = useThree()
+  const drawSize = useMemo(() => new THREE.Vector2(), [])
   const bleu = useMemo(() => makeTrailGeometry(), [])
   const rouge = useMemo(() => makeTrailGeometry(), [])
   const bleuMat = useMemo(
@@ -289,11 +291,12 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
           uColor: { value: new THREE.Color(TEAM_COLOR.bleu) },
           uBoost: { value: 0 },
           uMirror: { value: 0 },
+          uResolution: { value: new THREE.Vector2(1, 1) },
         },
-        transparent: false,
-        depthWrite: true,
+        transparent: true,
+        depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.NormalBlending,
+        blending: THREE.AdditiveBlending,
         toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -310,11 +313,12 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
           uColor: { value: new THREE.Color(TEAM_COLOR.rouge) },
           uBoost: { value: 0 },
           uMirror: { value: 0 },
+          uResolution: { value: new THREE.Vector2(1, 1) },
         },
-        transparent: false,
-        depthWrite: true,
+        transparent: true,
+        depthWrite: false,
         side: THREE.DoubleSide,
-        blending: THREE.NormalBlending,
+        blending: THREE.AdditiveBlending,
         toneMapped: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
@@ -332,6 +336,9 @@ function Trails({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) 
     const match = matchRef.current
     fillTeamTrail(match, 'bleu', bleu)
     fillTeamTrail(match, 'rouge', rouge)
+    gl.getDrawingBufferSize(drawSize)
+    bleuMat.uniforms.uResolution.value.copy(drawSize)
+    rougeMat.uniforms.uResolution.value.copy(drawSize)
     bleuMat.uniforms.uBoost.value = match.bikes.some((b) => b.team === 'bleu' && b.boostActive) ? 1 : 0
     rougeMat.uniforms.uBoost.value = match.bikes.some((b) => b.team === 'rouge' && b.boostActive) ? 1 : 0
   })

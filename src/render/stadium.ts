@@ -161,22 +161,6 @@ export function createStadiumShell(): THREE.Group {
   roofGeo.translate(-w - 1.2, 0, 0)
   group.add(new THREE.Mesh(roofGeo, roofMat))
 
-  const roofY = (z: number) => {
-    const t = 1 - Math.min(1, Math.abs(z) / (d + 1.2))
-    return WALL_H - 0.28 + (RIDGE_H - WALL_H) * t
-  }
-  beam(group, cyanSoft, -w + 1.5, RIDGE_H - 0.35, 0, w - 1.5, RIDGE_H - 0.35, 0, 0.04)
-  for (let x = -w + 6; x <= w - 6; x += 10) {
-    beam(group, cyanSoft, x, roofY(-d + 1.2), -d + 1.2, x, RIDGE_H - 0.4, 0, 0.028)
-    beam(group, cyanSoft, x, RIDGE_H - 0.4, 0, x, roofY(d - 1.2), d - 1.2, 0.028)
-  }
-  for (const frac of [0.34, 0.62]) {
-    const z = (d + 0.4) * frac
-    const y = roofY(z) - 0.08
-    beam(group, cyanSoft, -w + 2, y, -z, w - 2, y, -z, 0.024)
-    beam(group, cyanSoft, -w + 2, y, z, w - 2, y, z, 0.024)
-  }
-
   const addStandRun = (alongX: boolean, sign: number) => {
     for (let tier = 0; tier < 4; tier += 1) {
       const rise = 1.28
