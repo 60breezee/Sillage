@@ -7,6 +7,8 @@ export interface ControlState {
   bouclier: boolean
   emp: boolean
   dash: boolean
+  lookLeft: boolean
+  lookRight: boolean
   pausePressed: boolean
 }
 
@@ -18,6 +20,8 @@ export function createControlState(): ControlState {
     bouclier: false,
     emp: false,
     dash: false,
+    lookLeft: false,
+    lookRight: false,
     pausePressed: false,
   }
 }
@@ -47,6 +51,8 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
     if (e.code === 'KeyQ') state.bouclier = true
     if (e.code === 'KeyE') state.emp = true
     if (e.code === 'KeyF') state.dash = true
+    if (e.code === 'KeyZ') state.lookLeft = true
+    if (e.code === 'KeyC') state.lookRight = true
     if (e.code === 'Escape' || e.code === 'KeyP') {
       state.pausePressed = true
       onPause()
@@ -59,6 +65,8 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
     if (e.code === 'KeyQ') state.bouclier = false
     if (e.code === 'KeyE') state.emp = false
     if (e.code === 'KeyF') state.dash = false
+    if (e.code === 'KeyZ') state.lookLeft = false
+    if (e.code === 'KeyC') state.lookRight = false
   }
   window.addEventListener('keydown', down)
   window.addEventListener('keyup', up)

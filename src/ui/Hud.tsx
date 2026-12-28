@@ -1,5 +1,6 @@
 import { DASH_COOLDOWN, EMP_COOLDOWN, SHIELD_COOLDOWN, formatClock } from '../game'
 import type { HudSnapshot } from '../render/GameCanvas'
+import { Minimap } from './Minimap'
 
 function Power({
   label,
@@ -36,24 +37,19 @@ export function MatchHud({
       <div className="scoreline" data-hud="scoreboard">
         {hud.playMode === 'libre' ? (
           <>
-            <span className="filament bleu outer" />
-            <span className="team bleu">JEU LIBRE</span>
-            <span className="filament bleu" />
-            <span className="clock">{formatClock(hud.remaining)}</span>
-            <span className="filament rouge" />
+            <span className="team bleu">SURVIE {formatClock(hud.remaining)}</span>
+            <span className="clock">BONUS {hud.bonusCount}</span>
           </>
         ) : (
           <>
-            <span className="filament bleu outer" />
             <span className="team bleu">BLEU {hud.scoreBleu}</span>
-            <span className="filament bleu" />
             <span className="clock">{formatClock(hud.remaining)}</span>
-            <span className="filament rouge" />
             <span className="team rouge">{hud.scoreRouge} ROUGE</span>
-            <span className="filament rouge outer" />
           </>
         )}
       </div>
+
+      <Minimap map={hud.minimap} />
 
       <button
         type="button"
@@ -69,7 +65,7 @@ export function MatchHud({
         <div className="boost-track">
           <i style={{ width: `${Math.max(0, Math.min(100, hud.energy))}%` }} />
         </div>
-        <span>B O O S T</span>
+        <span>BOOST</span>
       </div>
 
       <div className="powers" data-hud="abilities">
@@ -77,6 +73,12 @@ export function MatchHud({
         <Power label="Onde" cooldown={hud.empCooldown} max={EMP_COOLDOWN} />
         <Power label="Dash" cooldown={hud.dashCooldown} max={DASH_COOLDOWN} />
       </div>
+
+      <div className={`danger left ${hud.danger.left > 0.15 ? 'on' : ''}`} style={{ opacity: hud.danger.left }} />
+      <div className={`danger right ${hud.danger.right > 0.15 ? 'on' : ''}`} style={{ opacity: hud.danger.right }} />
+      <div className={`danger front ${hud.danger.front > 0.2 ? 'on' : ''}`} style={{ opacity: hud.danger.front * 0.85 }} />
+
+      {hud.boostActive ? <div className="speed-lines" aria-hidden="true" /> : null}
 
       {hud.toast ? (
         <div className="toast" data-hud="toast">

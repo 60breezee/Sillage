@@ -110,6 +110,7 @@ export function Welcome({
       {commands ? (
         <div className="commands" role="dialog" aria-label="Commandes">
           <p>Flèches ou A / D pour virer</p>
+          <p>Z regard à gauche · C regard à droite</p>
           <p>Espace pour le boost</p>
           <p>Q bouclier · E onde · F dash</p>
           <p>Sur mobile, le pouce gauche dirige, le pouce droit active le boost.</p>

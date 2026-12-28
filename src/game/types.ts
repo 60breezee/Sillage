@@ -103,6 +103,7 @@ export interface MatchState {
   playMode: PlayMode
   halfW: number
   halfD: number
+  bonusCount: number
 }
 
 export interface MatchConfig {

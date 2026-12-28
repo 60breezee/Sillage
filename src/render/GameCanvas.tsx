@@ -4,13 +4,14 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import {
   EMPTY_INPUT,
   consumeSteps,
   createClock,
   createMatch,
+  readDanger,
   stepMatch,
+  trailPoint,
   type Difficulty,
   type GameEvent,
   type MatchState,
@@ -19,6 +20,15 @@ import {
 import { audioEngine } from '../audio/AudioEngine'
 import { readBikeInput, type ControlState } from '../input/controls'
 import { Scene } from './Scene'
+
+export interface MinimapSnapshot {
+  halfW: number
+  halfD: number
+  bikes: Array<{ x: number; z: number; team: 'bleu' | 'rouge'; alive: boolean; player: boolean }>
+  trails: Array<{ x: number; z: number; team: 'bleu' | 'rouge' }>
+  pickups: Array<{ x: number; z: number; kind: 'eclair' | 'anneau' }>
+  obstacles: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }>
+}
 
 export interface HudSnapshot {
   remaining: number
@@ -36,40 +46,72 @@ export interface HudSnapshot {
   playerHeading: number
   countdown: number
   playMode: PlayMode
+  bonusCount: number
+  danger: { left: number; right: number; front: number }
+  minimap: MinimapSnapshot
+}
+
+export const EMPTY_MINIMAP: MinimapSnapshot = {
+  halfW: 46,
+  halfD: 34,
+  bikes: [],
+  trails: [],
+  pickups: [],
+  obstacles: [],
+}
+
+function snapshotMinimap(match: MatchState): MinimapSnapshot {
+  const trails: MinimapSnapshot['trails'] = []
+  for (const bike of match.bikes) {
+    for (let i = 0; i < bike.trail.count; i += 3) {
+      const point = trailPoint(bike.trail, i)
+      trails.push({ x: point.x, z: point.z, team: bike.team })
+    }
+  }
+  return {
+    halfW: match.halfW,
+    halfD: match.halfD,
+    bikes: match.bikes.map((bike) => ({
+      x: bike.x,
+      z: bike.z,
+      team: bike.team,
+      alive: bike.alive,
+      player: bike.isPlayer,
+    })),
+    trails,
+    pickups: match.pickups.filter((pickup) => pickup.alive).map((pickup) => ({
+      x: pickup.x,
+      z: pickup.z,
+      kind: pickup.kind,
+    })),
+    obstacles: match.obstacles.map((obstacle) => ({ ...obstacle })),
+  }
 }
 
 function PostFX() {
   const { gl, scene, camera, size } = useThree()
   const bundle = useMemo(() => {
     const composer = new EffectComposer(gl)
-    const renderPass = new RenderPass(scene, camera)
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.22, 0.94)
-    const output = new OutputPass()
-    composer.addPass(renderPass)
-    composer.addPass(bloom)
-    composer.addPass(output)
-    return { composer, bloom }
+    composer.addPass(new RenderPass(scene, camera))
+    composer.addPass(new OutputPass())
+    return composer
   }, [gl, scene, camera])
 
   useEffect(() => {
     const compact = size.width < 900
-    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.15)
-    bundle.composer.setPixelRatio(ratio)
-    bundle.composer.setSize(size.width, size.height)
-    bundle.bloom.setSize(Math.max(1, size.width * 0.5), Math.max(1, size.height * 0.5))
-    bundle.bloom.threshold = 0.94
-    bundle.bloom.strength = compact ? 0.22 : 0.28
-    bundle.bloom.radius = 0.22
+    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.25)
+    bundle.setPixelRatio(ratio)
+    bundle.setSize(size.width, size.height)
   }, [bundle, size])
 
   useEffect(() => {
     return () => {
-      bundle.composer.dispose()
+      bundle.dispose()
     }
   }, [bundle])
 
   useFrame(() => {
-    bundle.composer.render()
+    bundle.render()
   }, 1)
 
   return null
@@ -107,7 +149,6 @@ function SimLoop({
   paused,
   mode,
   onHud,
-  shakeRef,
   burstRef,
 }: {
   matchRef: React.MutableRefObject<MatchState>
@@ -115,7 +156,6 @@ function SimLoop({
   paused: boolean
   mode: 'menu' | 'match'
   onHud: (hud: HudSnapshot) => void
-  shakeRef: React.MutableRefObject<number>
   burstRef: React.MutableRefObject<{ x: number; z: number; t: number } | null>
 }) {
   const clock = useRef(createClock())
@@ -178,6 +218,9 @@ function SimLoop({
         playerHeading: player.heading,
         countdown: match.countdown,
         playMode: match.playMode,
+        bonusCount: match.bonusCount,
+        danger: readDanger(match, player),
+        minimap: snapshotMinimap(match),
       })
     }
   })
@@ -194,8 +237,7 @@ function SimLoop({
                 ? `Sillage : ${event.victimName}`
                 : `${event.killerName} élimine ${event.victimName}`
         toastTime.current = 1.8
-        shakeRef.current = 1
-        hitstop.current = 0.08
+        hitstop.current = 0.05
         burstRef.current = { x: event.x, z: event.z, t: 1 }
         audioEngine.takedown()
       } else if (event.type === 'pickup' && event.bikeId === 0) {
@@ -242,7 +284,6 @@ export function GameCanvas({
       withBots,
     }),
   )
-  const shakeRef = useRef(0)
   const burstRef = useRef<{ x: number; z: number; t: number } | null>(null)
 
   useEffect(() => {
@@ -257,14 +298,17 @@ export function GameCanvas({
 
   return (
     <Canvas
-      dpr={[1, 1.15]}
-      gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
-      camera={{ fov: 56, near: 0.1, far: 420, position: [0, 14, 26] }}
+      shadows
+      dpr={[1, 1.25]}
+      gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
+      camera={{ fov: 62, near: 0.1, far: 420, position: [0, 14, 26] }}
       onCreated={({ gl }) => {
-        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15))
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.05
+        gl.toneMappingExposure = 0.92
         gl.outputColorSpace = THREE.SRGBColorSpace
+        gl.shadowMap.enabled = true
+        gl.shadowMap.type = THREE.PCFSoftShadowMap
       }}
     >
       <SimLoop
@@ -273,15 +317,14 @@ export function GameCanvas({
         paused={paused}
         mode={mode}
         onHud={onHud}
-        shakeRef={shakeRef}
         burstRef={burstRef}
       />
       <Scene
         matchRef={matchRef}
         mode={mode}
         playMode={mode === 'match' ? playMode : 'match'}
-        shakeRef={shakeRef}
         burstRef={burstRef}
+        controlsRef={controlsRef}
       />
       <PostFX />
       <Telemetry />

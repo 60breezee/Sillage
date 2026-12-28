@@ -96,6 +96,12 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
       </div>
       {hint ? <div className="steer-hint">Pouce gauche pour diriger</div> : null}
       <div className="mobile-abilities">
+        <button type="button" className="touch-btn small" data-mobile-control="look-left" aria-label="Regard gauche" {...bind('lookLeft')}>
+          Regard G
+        </button>
+        <button type="button" className="touch-btn small" data-mobile-control="look-right" aria-label="Regard droite" {...bind('lookRight')}>
+          Regard D
+        </button>
         <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier" {...bind('bouclier')}>
           Bouclier
         </button>

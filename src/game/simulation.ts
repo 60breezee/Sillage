@@ -120,6 +120,7 @@ export function createMatch(config: MatchConfig = {}): MatchState {
     playMode,
     halfW: libre ? FREE_HALF_W : ARENA_HALF_W,
     halfD: libre ? FREE_HALF_D : ARENA_HALF_D,
+    bonusCount: 0,
   }
   spawnPickup(state)
   spawnPickup(state)
@@ -289,6 +290,7 @@ function collectPickups(state: MatchState, bike: Bike): void {
         bike.shieldTimer = SHIELD_DURATION * 0.7
       }
     }
+    if (bike.isPlayer) state.bonusCount += 1
     state.events.push({
       type: 'pickup',
       bikeId: bike.id,

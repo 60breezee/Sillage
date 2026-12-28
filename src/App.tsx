@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Difficulty, PlayMode } from './game'
 import { audioEngine } from './audio/AudioEngine'
 import { bindKeyboard, createControlState } from './input/controls'
-import { GameCanvas, type HudSnapshot } from './render/GameCanvas'
+import { EMPTY_MINIMAP, GameCanvas, type HudSnapshot } from './render/GameCanvas'
 import { EndModal } from './ui/EndModal'
 import { MatchHud } from './ui/Hud'
 import { MobileControls } from './ui/MobileControls'
@@ -24,6 +24,9 @@ const INITIAL_HUD: HudSnapshot = {
   playerHeading: 0,
   countdown: 0,
   playMode: 'match',
+  bonusCount: 0,
+  danger: { left: 0, right: 0, front: 0 },
+  minimap: EMPTY_MINIMAP,
 }
 
 export default function App() {
