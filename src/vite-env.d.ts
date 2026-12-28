@@ -21,4 +21,12 @@ interface SillageDebug {
 
 interface Window {
   __SILLAGE__?: SillageDebug
+  __SILLAGE_RACE__?: {
+    x: number
+    z: number
+    heading: number
+    speed: number
+    progress: number
+    lap: number
+  }
 }

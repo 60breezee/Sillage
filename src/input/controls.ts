@@ -9,6 +9,8 @@ export interface ControlState {
   dash: boolean
   lookLeft: boolean
   lookRight: boolean
+  throttle: boolean
+  brake: boolean
   pausePressed: boolean
 }
 
@@ -22,6 +24,8 @@ export function createControlState(): ControlState {
     dash: false,
     lookLeft: false,
     lookRight: false,
+    throttle: false,
+    brake: false,
     pausePressed: false,
   }
 }
@@ -44,6 +48,8 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
     if (e.repeat) return
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.left = true
     if (e.code === 'ArrowRight' || e.code === 'KeyD') state.right = true
+    if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') state.throttle = true
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = true
     if (e.code === 'Space') {
       e.preventDefault()
       state.boost = true
@@ -61,6 +67,8 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
   const up = (e: KeyboardEvent) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.left = false
     if (e.code === 'ArrowRight' || e.code === 'KeyD') state.right = false
+    if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') state.throttle = false
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false
     if (e.code === 'Space') state.boost = false
     if (e.code === 'KeyQ') state.bouclier = false
     if (e.code === 'KeyE') state.emp = false

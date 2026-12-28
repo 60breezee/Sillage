@@ -3,9 +3,12 @@ import type { Difficulty, PlayMode } from './game'
 import { audioEngine } from './audio/AudioEngine'
 import { bindKeyboard, createControlState } from './input/controls'
 import { EMPTY_MINIMAP, GameCanvas, type HudSnapshot } from './render/GameCanvas'
+import { RaceCanvas, type RaceHud as RaceHudState } from './race/RaceCanvas'
+import type { BikeId, TrackId } from './race/tracks'
 import { EndModal } from './ui/EndModal'
 import { MatchHud } from './ui/Hud'
 import { MobileControls } from './ui/MobileControls'
+import { RaceHud, RacePodium } from './ui/RaceHud'
 import { Welcome } from './ui/Welcome'
 
 const INITIAL_HUD: HudSnapshot = {
@@ -30,8 +33,11 @@ const INITIAL_HUD: HudSnapshot = {
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'menu' | 'match'>('menu')
-  const [playMode, setPlayMode] = useState<PlayMode>('match')
+  const [screen, setScreen] = useState<'menu' | 'match' | 'race'>('menu')
+  const [playMode, setPlayMode] = useState<PlayMode | 'course'>('course')
+  const [trackId, setTrackId] = useState<TrackId>('solaire')
+  const [bikeId, setBikeId] = useState<BikeId>('sport')
+  const [raceHud, setRaceHud] = useState<RaceHudState | null>(null)
   const [withBots, setWithBots] = useState(false)
   const [difficulty, setDifficulty] = useState<Difficulty>('normal')
   const [muted, setMuted] = useState(false)
@@ -64,7 +70,7 @@ export default function App() {
 
   useEffect(() => {
     return bindKeyboard(controlsRef.current, () => {
-      if (screenRef.current === 'match') setPaused((p) => !p)
+      if (screenRef.current === 'match' || screenRef.current === 'race') setPaused((p) => !p)
     })
   }, [])
 
@@ -91,12 +97,23 @@ export default function App() {
     }
   }, [screen, hud])
 
-  const startMatch = (mode: PlayMode = playMode) => {
+  const startMatch = (mode: PlayMode | 'course' = playMode) => {
     unlock()
     setPlayMode(mode)
     setSeed((s) => s + 17)
     setResetToken((n) => n + 1)
     setPaused(false)
+    if (mode === 'course') {
+      const controls = controlsRef.current
+      controls.left = false
+      controls.right = false
+      controls.throttle = false
+      controls.brake = false
+      controls.boost = false
+      setRaceHud(null)
+      setScreen('race')
+      return
+    }
     setHud({ ...INITIAL_HUD, countdown: 3, playMode: mode })
     setScreen('match')
   }
@@ -117,33 +134,68 @@ export default function App() {
 
   return (
     <div className="app">
-      <GameCanvas
-        difficulty={difficulty}
-        seed={seed}
-        mode={screen}
-        playMode={playMode}
-        withBots={withBots}
-        paused={paused}
-        controlsRef={controlsRef}
-        onHud={setHud}
-        resetToken={resetToken}
-      />
+      {screen === 'race' || (screen === 'menu' && playMode === 'course') ? (
+        <RaceCanvas
+          trackId={trackId}
+          bikeId={bikeId}
+          resetToken={resetToken}
+          paused={paused || screen === 'menu'}
+          preview={screen === 'menu'}
+          controlsRef={controlsRef}
+          onHud={screen === 'race' ? setRaceHud : () => undefined}
+        />
+      ) : (
+        <GameCanvas
+          difficulty={difficulty}
+          seed={seed}
+          mode={screen === 'match' ? 'match' : 'menu'}
+          playMode={playMode === 'libre' ? 'libre' : 'match'}
+          withBots={withBots}
+          paused={paused}
+          controlsRef={controlsRef}
+          onHud={setHud}
+          resetToken={resetToken}
+        />
+      )}
 
       {screen === 'menu' ? (
         <Welcome
           difficulty={difficulty}
           playMode={playMode}
           withBots={withBots}
+          trackId={trackId}
+          bikeId={bikeId}
           muted={muted}
           onDifficulty={setDifficulty}
           onPlayMode={setPlayMode}
           onWithBots={setWithBots}
+          onTrack={setTrackId}
+          onBike={setBikeId}
           onPlay={() => startMatch(playMode)}
           onToggleMute={() => {
             unlock()
             setMuted((m) => !m)
           }}
         />
+      ) : screen === 'race' ? (
+        <>
+          {raceHud ? <RaceHud hud={raceHud} trackId={trackId} paused={paused} onPause={() => setPaused((p) => !p)} /> : null}
+          {isMobile ? <MobileControls controls={controlsRef.current} energy={100} race /> : null}
+          {raceHud?.ended ? (
+            <RacePodium
+              hud={raceHud}
+              onReplay={() => startMatch('course')}
+              onTrack={() => {
+                setScreen('menu')
+                setPaused(false)
+              }}
+              onBike={() => {
+                setScreen('menu')
+                setPaused(false)
+              }}
+            />
+          ) : null}
+        </>
       ) : (
         <>
           <MatchHud hud={hud} paused={paused} onPause={() => setPaused((p) => !p)} />

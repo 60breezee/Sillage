@@ -6,7 +6,15 @@ function hold(controls: ControlState, key: keyof ControlState, value: boolean): 
   controls[key] = value
 }
 
-export function MobileControls({ controls, energy }: { controls: ControlState; energy: number }) {
+export function MobileControls({
+  controls,
+  energy,
+  race = false,
+}: {
+  controls: ControlState
+  energy: number
+  race?: boolean
+}) {
   const pointers = useRef(new Map<number, { side: 'left' | 'right'; startX: number }>())
   const [hint, setHint] = useState(true)
   const hintGone = useRef(false)
@@ -96,6 +104,17 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
       </div>
       {hint ? <div className="steer-hint">Pouce gauche pour diriger</div> : null}
       <div className="mobile-abilities">
+        {race ? (
+          <>
+            <button type="button" className="touch-btn small" data-mobile-control="brake" aria-label="Frein" {...bind('brake')}>
+              Frein
+            </button>
+            <button type="button" className="touch-btn boost" data-mobile-control="throttle" {...bind('throttle')}>
+              <span>Gaz</span>
+            </button>
+          </>
+        ) : (
+          <>
         <button type="button" className="touch-btn small" data-mobile-control="look-left" aria-label="Regard gauche" {...bind('lookLeft')}>
           Regard G
         </button>
@@ -115,6 +134,8 @@ export function MobileControls({ controls, energy }: { controls: ControlState; e
           <i className="boost-fill" style={{ width: `${fill}%` }} />
           <span>Boost</span>
         </button>
+          </>
+        )}
       </div>
     </div>
   )
