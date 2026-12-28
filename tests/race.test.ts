@@ -23,6 +23,11 @@ describe('circuits', () => {
         }
       }
       expect(worst).toBeLessThan(8)
+      const ahead = track.samples[18]
+      expect(ahead.y - start.y).toBeGreaterThan(3.2)
+      const sideX = start.x + 96
+      const sideZ = start.z + 36
+      expect(terrainHeight(track, sideX, sideZ) - start.y).toBeGreaterThan(4.5)
     }
   })
 })

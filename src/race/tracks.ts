@@ -22,112 +22,114 @@ export const TRACKS: TrackDef[] = [
     name: 'Circuit Solaire',
     blurb: 'Collines méditerranéennes, courbes rapides en dévers.',
     width: 9.6,
-    hill: 7,
-    rockiness: 0.22,
+    hill: 12,
+    rockiness: 0.28,
     points: [
-      [0, 2.2, -108],
-      [0, 2.4, -76],
-      [2, 3.0, -44],
-      [16, 4.8, -14],
-      [44, 7.8, 6],
-      [74, 11.2, 8],
-      [98, 12.6, -14],
-      [102, 11.0, -46],
-      [88, 8.2, -76],
-      [60, 6.0, -108],
-      [28, 5.8, -138],
+      [0, 1.5, -108],
+      [0, 6.4, -80],
+      [2, 12.2, -52],
+      [8, 6.6, -26],
+      [22, 13.6, -4],
+      [48, 15.4, 8],
+      [76, 16.2, 10],
+      [98, 14.2, -14],
+      [102, 12.0, -46],
+      [88, 10.2, -76],
+      [60, 8.4, -108],
+      [28, 6.2, -138],
       [-8, 8.8, -172],
-      [-46, 12.6, -186],
-      [-82, 14.0, -168],
-      [-102, 11.0, -104],
-      [-108, 7.8, -68],
-      [-96, 5.2, -32],
-      [-70, 4.0, -4],
-      [-42, 5.4, 8],
-      [-36, 4.2, -22],
-      [-40, 3.2, -58],
-      [-36, 2.8, -96],
-      [-28, 2.5, -128],
-      [-18, 2.3, -154],
-      [-8, 2.2, -158],
-      [0, 2.2, -146],
-      [0, 2.2, -126],
+      [-46, 13.6, -186],
+      [-82, 15.4, -168],
+      [-102, 12.2, -104],
+      [-108, 9.0, -68],
+      [-96, 6.6, -32],
+      [-70, 5.0, -4],
+      [-42, 6.4, 8],
+      [-36, 4.8, -22],
+      [-40, 3.4, -58],
+      [-36, 2.6, -96],
+      [-28, 2.2, -128],
+      [-18, 2.0, -154],
+      [-8, 2.0, -158],
+      [0, 2.0, -146],
+      [0, 2.0, -126],
     ],
-    banks: [0.02, 0.02, 0.04, 0.1, 0.16, 0.22, 0.2, 0.14, 0.1, 0.12, 0.16, 0.2, 0.22, 0.16, 0.12, 0.1, 0.12, 0.16, 0.12, 0.1, 0.08, 0.06, 0.04, 0.03, 0.02, 0.02, 0.02],
+    banks: [0.02, 0.02, 0.05, 0.08, 0.12, 0.16, 0.22, 0.2, 0.14, 0.1, 0.12, 0.16, 0.2, 0.22, 0.16, 0.12, 0.1, 0.12, 0.16, 0.12, 0.1, 0.08, 0.06, 0.04, 0.03, 0.02, 0.02, 0.02],
   },
   {
     id: 'cretes',
     name: 'Col des Crêtes',
     blurb: 'Montée, crête panoramique, épingles et descente.',
     width: 9.2,
-    hill: 8,
-    rockiness: 0.48,
+    hill: 13,
+    rockiness: 0.52,
     points: [
-      [0, 3.0, -112],
-      [0, 3.8, -80],
-      [6, 6.4, -48],
-      [26, 11.2, -20],
-      [52, 16.8, 4],
-      [76, 22.4, 28],
-      [82, 26.8, 58],
-      [62, 29.2, 82],
-      [30, 28.6, 90],
-      [4, 26.4, 74],
-      [-6, 24.0, 48],
-      [12, 21.6, 32],
-      [-8, 19.0, 14],
-      [-34, 16.2, 0],
-      [-58, 13.2, -18],
-      [-78, 10.2, -44],
+      [0, 2.2, -112],
+      [0, 8.2, -78],
+      [6, 14.2, -46],
+      [16, 11.0, -22],
+      [36, 17.4, 0],
+      [58, 22.4, 8],
+      [78, 26.4, 30],
+      [82, 30.4, 58],
+      [62, 32.6, 82],
+      [30, 31.8, 90],
+      [4, 29.2, 74],
+      [-6, 26.4, 48],
+      [12, 23.6, 32],
+      [-8, 20.6, 14],
+      [-34, 17.4, 0],
+      [-58, 14.0, -18],
+      [-78, 10.6, -44],
       [-82, 7.6, -74],
-      [-64, 5.6, -102],
-      [-40, 4.4, -128],
-      [-22, 3.6, -150],
-      [-8, 3.2, -166],
-      [0, 3.0, -152],
-      [0, 3.0, -130],
+      [-64, 5.2, -102],
+      [-40, 3.8, -128],
+      [-22, 3.0, -150],
+      [-8, 2.6, -166],
+      [0, 2.4, -152],
+      [0, 2.4, -130],
     ],
-    banks: [0.02, 0.03, 0.08, 0.14, 0.18, 0.22, 0.24, 0.18, 0.16, 0.2, 0.24, 0.2, 0.22, 0.18, 0.16, 0.18, 0.14, 0.1, 0.08, 0.06, 0.04, 0.03, 0.02],
+    banks: [0.02, 0.03, 0.08, 0.12, 0.16, 0.18, 0.22, 0.24, 0.18, 0.16, 0.2, 0.24, 0.2, 0.22, 0.18, 0.16, 0.18, 0.14, 0.1, 0.08, 0.06, 0.04, 0.03, 0.02],
   },
   {
     id: 'canyon',
     name: 'Canyon du Levant',
     blurb: 'Relief cassé, bosses et enchaînements en S.',
     width: 9.0,
-    hill: 8,
-    rockiness: 0.82,
+    hill: 13,
+    rockiness: 0.86,
     points: [
-      [0, 2.0, -104],
-      [0, 2.4, -72],
-      [4, 3.8, -40],
-      [22, 6.6, -12],
-      [16, 3.6, 16],
-      [38, 7.8, 36],
-      [28, 4.6, 62],
-      [54, 9.0, 78],
-      [78, 6.2, 56],
-      [68, 3.8, 28],
-      [88, 8.2, 4],
-      [74, 4.6, -24],
-      [86, 7.8, -52],
-      [64, 4.4, -78],
-      [42, 7.2, -104],
-      [16, 4.2, -138],
-      [-12, 6.6, -176],
-      [-42, 4.0, -168],
-      [-58, 6.8, -122],
-      [-78, 3.8, -92],
-      [-70, 6.4, -60],
-      [-86, 3.6, -28],
-      [-70, 6.2, 0],
-      [-56, 4.4, -14],
-      [-44, 3.4, -32],
-      [-36, 2.8, -54],
-      [-28, 2.2, -92],
-      [-20, 2.1, -126],
-      [-10, 2.0, -148],
-      [0, 2.0, -136],
-      [0, 2.0, -120],
+      [0, 1.4, -104],
+      [0, 7.4, -70],
+      [4, 12.8, -38],
+      [14, 5.4, -12],
+      [22, 10.2, 16],
+      [38, 8.6, 36],
+      [28, 4.4, 62],
+      [54, 10.2, 78],
+      [78, 6.4, 56],
+      [68, 3.6, 28],
+      [88, 9.0, 4],
+      [74, 4.4, -24],
+      [86, 8.6, -52],
+      [64, 4.2, -78],
+      [42, 8.0, -104],
+      [16, 4.0, -138],
+      [-12, 7.2, -176],
+      [-42, 3.8, -168],
+      [-58, 7.4, -122],
+      [-78, 3.6, -92],
+      [-70, 6.8, -60],
+      [-86, 3.4, -28],
+      [-70, 6.6, 0],
+      [-56, 4.2, -14],
+      [-44, 3.2, -32],
+      [-36, 2.6, -54],
+      [-28, 2.0, -92],
+      [-20, 1.8, -126],
+      [-10, 1.6, -148],
+      [0, 1.6, -136],
+      [0, 1.6, -120],
     ],
     banks: [0.02, 0.03, 0.08, 0.16, 0.2, 0.18, 0.22, 0.16, 0.2, 0.18, 0.22, 0.16, 0.2, 0.16, 0.14, 0.16, 0.18, 0.14, 0.16, 0.14, 0.16, 0.14, 0.12, 0.1, 0.08, 0.06, 0.04, 0.03, 0.02, 0.02, 0.02],
   },
@@ -226,14 +228,40 @@ function roadHeightAt(sample: TrackSample, lateral: number, half: number): numbe
   return sample.y + clamped * Math.sin(sample.bank)
 }
 
+function mound(x: number, z: number, cx: number, cz: number, radius: number, height: number): number {
+  const d = Math.hypot((x - cx) / radius, (z - cz) / radius)
+  if (d >= 1) return 0
+  const t = 1 - d
+  return height * t * t * (3 - 2 * t)
+}
+
+function scenicHills(track: BuiltTrack, x: number, z: number): number {
+  const start = track.samples[0]
+  const fx = start.tx
+  const fz = start.tz
+  const rx = -start.tz
+  const rz = start.tx
+  const amp = track.def.hill
+  const spots: Array<[number, number, number, number]> = [
+    [start.x + rx * 118 + fx * 36, start.z + rz * 118 + fz * 36, 108, amp * 1.25],
+    [start.x - rx * 132 + fx * 58, start.z - rz * 132 + fz * 58, 128, amp * 1.28],
+    [start.x + fx * 150 + rx * 22, start.z + fz * 150 + rz * 22, 120, amp * 1.15],
+    [start.x + fx * 88 - rx * 70, start.z + fz * 88 - rz * 70, 96, amp * 0.95],
+    [start.x - fx * 20 + rx * 140, start.z - fz * 20 + rz * 140, 110, amp * 1.2],
+  ]
+  let height = 0
+  for (const [cx, cz, radius, rise] of spots) height += mound(x, z, cx, cz, radius, rise)
+  return height
+}
+
 export function terrainHeight(track: BuiltTrack, x: number, z: number): number {
   const half = track.def.width * 0.5
-  const shoulder = half + 42
+  const shoulder = half + 28
   const anchorRadius = half + 220
   const hills =
-    (fbm(x * 0.012, z * 0.012, 5) - 0.5) * track.def.hill * 1.05 +
-    (fbm(x * 0.034 + 8, z * 0.034, 4) - 0.5) * track.def.hill * 0.32
-  const ridge = track.def.rockiness * Math.max(0, fbm(x * 0.024, z * 0.024, 3) - 0.62) * 4.2
+    (fbm(x * 0.01, z * 0.01, 5) - 0.42) * track.def.hill * 1.55 +
+    (fbm(x * 0.028 + 8, z * 0.028, 4) - 0.5) * track.def.hill * 0.48
+  const ridge = track.def.rockiness * Math.max(0, fbm(x * 0.02, z * 0.02, 3) - 0.55) * 5.2
   let bestD = Infinity
   let best = track.samples[0]
   let bestLat = 0
@@ -263,7 +291,9 @@ export function terrainHeight(track: BuiltTrack, x: number, z: number): number {
     }
   }
   const anchor = anchorW > 0 ? anchorH / anchorW : best.y
-  const natural = anchor + hills + ridge
+  const backdrop = Math.max(0, bestD - shoulder) * 0.018 * track.def.hill
+  const scenicFade = Math.max(0, Math.min(1, (bestD - shoulder) / 48))
+  const natural = anchor + hills + ridge + backdrop + scenicHills(track, x, z) * scenicFade
   if (bestD <= half) return roadHeightAt(best, bestLat, half)
   const road = weight > 0 ? blended / weight : best.y
   if (bestD >= shoulder) return natural

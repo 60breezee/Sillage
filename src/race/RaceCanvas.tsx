@@ -51,75 +51,134 @@ function loadTexture(url: string, repeat: number, srgb: boolean): THREE.Texture 
   return texture
 }
 
-function enlargeCards(geometry: THREE.BufferGeometry, factor: number): void {
-  const position = geometry.attributes.position
-  const index = geometry.index
-  const parent = new Int32Array(position.count)
-  for (let i = 0; i < parent.length; i += 1) parent[i] = i
-  const find = (value: number): number => {
-    let node = value
-    while (parent[node] !== node) node = parent[node]
-    return node
+const LEAF_CARDS: Array<[number, number, number, number]> = [
+  [0.27, 0.08, 0.94, 0.48],
+  [0.08, 0.32, 0.43, 0.7],
+  [0.3, 0.7, 0.74, 0.99],
+]
+
+function buildLeafCanopy(leafGeo: THREE.BufferGeometry, branchGeo: THREE.BufferGeometry | null): THREE.BufferGeometry {
+  const anchors: Array<{ x: number; y: number; z: number }> = []
+  const cell = 0.72
+  const buckets = new Map<string, { x: number; y: number; z: number; n: number }>()
+  const absorb = (geometry: THREE.BufferGeometry, minY: number) => {
+    const position = geometry.attributes.position
+    for (let i = 0; i < position.count; i += 1) {
+      const x = position.getX(i)
+      const y = position.getY(i)
+      const z = position.getZ(i)
+      if (y < minY) continue
+      const key = `${Math.round(x / cell)}:${Math.round(y / cell)}:${Math.round(z / cell)}`
+      const bucket = buckets.get(key) ?? { x: 0, y: 0, z: 0, n: 0 }
+      bucket.x += x
+      bucket.y += y
+      bucket.z += z
+      bucket.n += 1
+      buckets.set(key, bucket)
+    }
   }
-  const join = (a: number, b: number) => {
-    const ra = find(a)
-    const rb = find(b)
-    if (ra !== rb) parent[rb] = ra
+  absorb(leafGeo, 2.4)
+  if (branchGeo) absorb(branchGeo, 3.6)
+  for (const bucket of buckets.values()) {
+    anchors.push({ x: bucket.x / bucket.n, y: bucket.y / bucket.n, z: bucket.z / bucket.n })
   }
-  const triCount = index ? index.count / 3 : position.count / 3
-  const idx = index ? index.array : null
-  for (let t = 0; t < triCount; t += 1) {
-    const i0 = idx ? idx[t * 3] : t * 3
-    const i1 = idx ? idx[t * 3 + 1] : t * 3 + 1
-    const i2 = idx ? idx[t * 3 + 2] : t * 3 + 2
-    join(i0, i1)
-    join(i1, i2)
+  if (anchors.length < 24) {
+    for (let i = 0; i < 48; i += 1) {
+      const a = hash2(i, 2.2) * Math.PI * 2
+      const r = 1.2 + hash2(i, 4.4) * 4.6
+      anchors.push({ x: Math.cos(a) * r, y: 5.5 + hash2(i, 6.6) * 8, z: Math.sin(a) * r })
+    }
   }
-  const sums = new Map<number, { x: number; y: number; z: number; n: number }>()
-  for (let i = 0; i < position.count; i += 1) {
-    const root = find(i)
-    const sum = sums.get(root) ?? { x: 0, y: 0, z: 0, n: 0 }
-    sum.x += position.getX(i)
-    sum.y += position.getY(i)
-    sum.z += position.getZ(i)
-    sum.n += 1
-    sums.set(root, sum)
+  const positions: number[] = []
+  const normals: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  let cursor = 0
+  const pushCard = (cx: number, cy: number, cz: number, seed: number) => {
+    const card = LEAF_CARDS[Math.floor(hash2(seed, 1.7) * LEAF_CARDS.length) % LEAF_CARDS.length]
+    const yaw = hash2(seed, 3.1) * Math.PI * 2
+    const pitch = (hash2(seed, 5.3) - 0.5) * 0.9
+    const roll = (hash2(seed, 7.9) - 0.5) * 0.7
+    const width = 1.55 + hash2(seed, 9.2) * 0.85
+    const height = 1.15 + hash2(seed, 11.4) * 0.7
+    const cyaw = Math.cos(yaw)
+    const syaw = Math.sin(yaw)
+    const cp = Math.cos(pitch)
+    const sp = Math.sin(pitch)
+    const cr = Math.cos(roll)
+    const sr = Math.sin(roll)
+    const ax = cyaw * cr
+    const ay = sr
+    const az = syaw * cr
+    const bx = -cyaw * sr * cp + syaw * sp
+    const by = cr * cp
+    const bz = -syaw * sr * cp - cyaw * sp
+    const nx = ay * bz - az * by
+    const ny = az * bx - ax * bz
+    const nz = ax * by - ay * bx
+    const corners = [
+      [-0.5, -0.15],
+      [0.5, -0.15],
+      [0.5, 0.85],
+      [-0.5, 0.85],
+    ]
+    const uvCorners = [
+      [card[0], card[3]],
+      [card[2], card[3]],
+      [card[2], card[1]],
+      [card[0], card[1]],
+    ]
+    for (let i = 0; i < 4; i += 1) {
+      const px = corners[i][0] * width
+      const py = corners[i][1] * height
+      positions.push(cx + ax * px + bx * py, cy + ay * px + by * py, cz + az * px + bz * py)
+      normals.push(nx, ny, nz)
+      uvs.push(uvCorners[i][0], uvCorners[i][1])
+    }
+    indices.push(cursor, cursor + 1, cursor + 2, cursor, cursor + 2, cursor + 3)
+    cursor += 4
   }
-  for (let i = 0; i < position.count; i += 1) {
-    const sum = sums.get(find(i))
-    if (!sum) continue
-    const cx = sum.x / sum.n
-    const cy = sum.y / sum.n
-    const cz = sum.z / sum.n
-    position.setXYZ(
-      i,
-      cx + (position.getX(i) - cx) * factor,
-      cy + (position.getY(i) - cy) * factor,
-      cz + (position.getZ(i) - cz) * factor,
-    )
-  }
-  position.needsUpdate = true
-  geometry.computeVertexNormals()
+  anchors.forEach((anchor, index) => {
+    pushCard(anchor.x, anchor.y, anchor.z, index + 1)
+    if (hash2(index, 13.5) > 0.38) {
+      pushCard(
+        anchor.x + (hash2(index, 15.1) - 0.5) * 0.7,
+        anchor.y + (hash2(index, 17.3) - 0.4) * 0.55,
+        anchor.z + (hash2(index, 19.7) - 0.5) * 0.7,
+        index + 80,
+      )
+    }
+  })
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  return geometry
 }
 
 function wrapFoliage(material: THREE.Material): THREE.Material {
   const mat = material.clone()
   if (mat instanceof THREE.MeshStandardMaterial) {
-    const leafy = mat.transparent || Boolean(mat.map)
-    if (leafy && (/leaves|leaf|twig|shrub|fern/i.test(mat.name) || mat.transparent)) {
-      mat.alphaTest = 0.16
-      mat.transparent = false
-      mat.depthWrite = true
-      mat.alphaToCoverage = true
-    }
+    const leafy = /leaves|leaf|twig|shrub|fern/i.test(mat.name) || mat.transparent
     mat.side = THREE.DoubleSide
     mat.metalness = 0
     mat.metalnessMap = null
     mat.roughness = Math.max(mat.roughness, 0.78)
-    mat.color.offsetHSL(0.02, 0.08, 0.06)
     if (mat.map) {
       mat.map.colorSpace = THREE.SRGBColorSpace
       mat.map.anisotropy = 4
+      mat.map.flipY = false
+      mat.map.needsUpdate = true
+    }
+    if (leafy) {
+      mat.alphaTest = 0.38
+      mat.transparent = false
+      mat.depthWrite = true
+      mat.alphaToCoverage = true
+      mat.color.set(/shrub|fern/i.test(mat.name) ? '#d7e6b0' : /twig|pine/i.test(mat.name) ? '#d5e4ae' : '#f7fbe8')
+    } else {
+      mat.color.offsetHSL(0.01, 0.04, 0.03)
     }
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -129,8 +188,26 @@ function wrapFoliage(material: THREE.Material): THREE.Material {
          reflectedLight.directDiffuse += diffuseColor.rgb * wrap * 0.28;`,
       )
     }
+    mat.customProgramCacheKey = () => `foliage-${mat.name}-${leafy ? 'leaf' : 'wood'}`
   }
   return mat
+}
+
+function createSoftParticleTexture(inner: string, mid: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 64
+  canvas.height = 64
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return new THREE.CanvasTexture(canvas)
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  grad.addColorStop(0, inner)
+  grad.addColorStop(0.38, mid)
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, 64, 64)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.needsUpdate = true
+  return texture
 }
 
 function Terrain({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
@@ -151,9 +228,11 @@ function Terrain({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
       pos.setY(i, underRoad ? ground - 0.22 : ground)
       const n = fbm(x * 0.028, z * 0.028, 5)
       const dry = fbm(x * 0.06 + 3, z * 0.06, 3)
-      colors[i * 3] = 0.78 + n * 0.08 + dry * 0.04
-      colors[i * 3 + 1] = 0.92 + n * 0.06
-      colors[i * 3 + 2] = 0.62 + n * 0.05
+      const rise = Math.max(0, ground - near.sample.y)
+      const shade = Math.min(0.22, rise * 0.012)
+      colors[i * 3] = 0.74 + n * 0.08 + dry * 0.04 - shade * 0.35
+      colors[i * 3 + 1] = 0.88 + n * 0.06 - shade
+      colors[i * 3 + 2] = 0.58 + n * 0.05 - shade * 0.45
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     geo.computeVertexNormals()
@@ -445,8 +524,7 @@ function Scatter({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
   useEffect(() => {
     let live = true
     const files = [
-      { url: '/assets/env/models/tree-jacaranda.glb', count: compact ? 28 : 58, height: 9.6, gap: 14 },
-      { url: '/assets/env/models/tree-pine.glb', count: compact ? 30 : 64, height: 8.8, gap: 13 },
+      { url: '/assets/env/models/tree-jacaranda.glb', count: compact ? 42 : 86, height: 9.8, gap: 13 },
       { url: '/assets/env/models/bush-fern.glb', count: compact ? 36 : 78, height: 1.7, gap: 9 },
       { url: '/assets/env/models/rock-boulder-1.glb', count: compact ? 16 : 30, height: track.def.rockiness > 0.5 ? 2.6 : 1.6, gap: 12 },
       { url: '/assets/env/models/rock-boulder-2.glb', count: compact ? 14 : 26, height: track.def.rockiness > 0.5 ? 3 : 1.8, gap: 13 },
@@ -460,14 +538,27 @@ function Scatter({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
         const modelHeight = Math.max(0.2, box.max.y - box.min.y)
         const baseScale = spec.height / modelHeight
         gltf.scene.updateMatrixWorld(true)
+        const prepared: Array<{ geometry: THREE.BufferGeometry; material: THREE.Material; leafy: boolean }> = []
+        let branchGeo: THREE.BufferGeometry | null = null
         gltf.scene.traverse((child) => {
           if (!(child instanceof THREE.Mesh)) return
           const geometry = child.geometry.clone()
           geometry.applyMatrix4(child.matrixWorld)
           geometry.translate(0, -box.min.y, 0)
           const sourceMat = Array.isArray(child.material) ? child.material[0] : child.material
-          const leafy = /leaves|leaf|twig|shrub|fern/i.test(sourceMat.name || '') || Boolean(sourceMat.transparent)
-          if (leafy) enlargeCards(geometry, /shrub|fern/i.test(sourceMat.name || '') ? 3.2 : 8.5)
+          if (/branch/i.test(sourceMat.name || '')) branchGeo = geometry
+          prepared.push({
+            geometry,
+            material: sourceMat,
+            leafy: /leaves|leaf|twig|shrub|fern/i.test(sourceMat.name || '') || Boolean(sourceMat.transparent),
+          })
+        })
+        prepared.forEach((part) => {
+          const sourceMat = part.material
+          const leafy = part.leafy
+          const geometry = /leaves|leaf/i.test(sourceMat.name || '')
+            ? buildLeafCanopy(part.geometry, branchGeo)
+            : part.geometry
           const material = wrapFoliage(sourceMat)
           const inst = new THREE.InstancedMesh(geometry, material, spec.count)
           inst.castShadow = !leafy
@@ -613,48 +704,118 @@ function BikeActor({
 }
 
 function Dust({ raceRef }: { raceRef: React.MutableRefObject<RaceState> }) {
-  const dust = useRef<THREE.Points>(null)
+  const dust = useRef<THREE.InstancedMesh>(null)
   const sparks = useRef<THREE.Points>(null)
-  const dustPos = useMemo(() => new Float32Array(90 * 3), [])
-  const sparkPos = useMemo(() => new Float32Array(36 * 3), [])
-  useFrame(({ clock }) => {
-    const player = raceRef.current.racers[0]
-    if (!player) return
+  const dummy = useMemo(() => new THREE.Object3D(), [])
+  const sparkPos = useMemo(() => {
+    const data = new Float32Array(24 * 3)
+    for (let i = 0; i < 24; i += 1) data[i * 3 + 1] = -40
+    return data
+  }, [])
+  const dustMap = useMemo(() => createSoftParticleTexture('rgba(232, 214, 176, 0.78)', 'rgba(206, 184, 146, 0.26)'), [])
+  const sparkMap = useMemo(() => createSoftParticleTexture('rgba(255, 214, 132, 0.9)', 'rgba(255, 176, 72, 0.32)'), [])
+  useEffect(() => {
+    const mesh = dust.current
+    if (!mesh) return
+    dummy.scale.setScalar(0.001)
+    dummy.position.set(0, -40, 0)
+    dummy.updateMatrix()
+    for (let i = 0; i < 72; i += 1) mesh.setMatrixAt(i, dummy.matrix)
+    mesh.instanceMatrix.needsUpdate = true
+  }, [dummy])
+  useFrame(({ camera, clock }) => {
+    const racers = raceRef.current.racers
+    const player = racers[0]
+    const mesh = dust.current
+    if (!player || !mesh) return
     const t = clock.elapsedTime
-    for (let i = 0; i < 90; i += 1) {
-      const back = 1.1 + (i % 12) * 0.22
-      dustPos[i * 3] = player.x - Math.sin(player.heading) * back + Math.sin(i * 1.7 + t) * 0.55
-      dustPos[i * 3 + 1] = player.y + 0.12 + (i % 6) * 0.06
-      dustPos[i * 3 + 2] = player.z - Math.cos(player.heading) * back + Math.cos(i * 1.3) * 0.4
+    const playerCam = Math.hypot(
+      player.x - camera.position.x,
+      player.y - camera.position.y,
+      player.z - camera.position.z,
+    )
+    let slot = 0
+    for (const racer of racers) {
+      if (slot >= 72) break
+      if (racer.player || racer.id === 0) continue
+      const away = Math.hypot(racer.x - player.x, racer.z - player.z)
+      if (away > 38 || away < 7.5) continue
+      const ahead =
+        (racer.x - player.x) * Math.sin(player.heading) + (racer.z - player.z) * Math.cos(player.heading)
+      if (ahead < 6.5) continue
+      const emit = racer.speed > 7 ? 5 : 0
+      for (let k = 0; k < emit && slot < 72; k += 1) {
+        const back = 1.55 + k * 0.16
+        const life = (t * 0.85 + k * 0.17 + racer.id * 0.31) % 1
+        const side = (k % 2 === 0 ? -1 : 1) * (0.16 + (k % 3) * 0.05)
+        const x =
+          racer.x -
+          Math.sin(racer.heading) * back +
+          Math.cos(racer.heading) * side +
+          Math.sin(k * 1.7 + t + racer.id) * 0.08
+        const y = racer.y + 0.04 + life * 0.12
+        const z =
+          racer.z -
+          Math.cos(racer.heading) * back -
+          Math.sin(racer.heading) * side +
+          Math.cos(k * 1.3 + racer.id) * 0.08
+        const camDist = Math.hypot(x - camera.position.x, y - camera.position.y, z - camera.position.z)
+        const behindPlayer =
+          (x - player.x) * Math.sin(player.heading) + (z - player.z) * Math.cos(player.heading) < 1.2
+        const hidden = camDist < 12 || camDist < playerCam + 3.4 || behindPlayer
+        dummy.position.set(x, hidden ? -40 : y, z)
+        dummy.quaternion.copy(camera.quaternion)
+        const puff = hidden ? 0.001 : 0.07 + life * 0.035
+        dummy.scale.setScalar(puff)
+        dummy.updateMatrix()
+        mesh.setMatrixAt(slot, dummy.matrix)
+        slot += 1
+      }
     }
+    dummy.scale.setScalar(0.001)
+    dummy.position.set(0, -40, 0)
+    dummy.updateMatrix()
+    for (; slot < 72; slot += 1) mesh.setMatrixAt(slot, dummy.matrix)
+    mesh.instanceMatrix.needsUpdate = true
     const hard = Math.abs(player.steer) > 0.45 && player.speed > 14
-    for (let i = 0; i < 36; i += 1) {
-      sparkPos[i * 3] = player.x - Math.sin(player.heading) * (0.4 + (i % 5) * 0.12) + Math.sin(i + t * 8) * 0.3
-      sparkPos[i * 3 + 1] = player.y + 0.08 + (i % 4) * 0.05
-      sparkPos[i * 3 + 2] = player.z - Math.cos(player.heading) * (0.4 + (i % 5) * 0.12)
-    }
-    if (dust.current) {
-      dust.current.geometry.attributes.position.needsUpdate = true
-      dust.current.visible = player.speed > 7
+    for (let i = 0; i < 24; i += 1) {
+      sparkPos[i * 3] = 0
+      sparkPos[i * 3 + 1] = -40
+      sparkPos[i * 3 + 2] = 0
     }
     if (sparks.current) {
       sparks.current.geometry.attributes.position.needsUpdate = true
-      sparks.current.visible = hard
+      sparks.current.visible = hard && playerCam > 9
     }
   })
   return (
     <group>
-      <points ref={dust}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[dustPos, 3]} />
-        </bufferGeometry>
-        <pointsMaterial color="#e2d2b0" size={0.22} transparent opacity={0.5} depthWrite={false} sizeAttenuation />
-      </points>
-      <points ref={sparks}>
+      <instancedMesh ref={dust} args={[undefined, undefined, 72]} frustumCulled={false}>
+        <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial
+          map={dustMap}
+          color="#efe2c4"
+          transparent
+          opacity={0.38}
+          depthWrite={false}
+          blending={THREE.NormalBlending}
+          side={THREE.DoubleSide}
+        />
+      </instancedMesh>
+      <points ref={sparks} frustumCulled={false} visible={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[sparkPos, 3]} />
         </bufferGeometry>
-        <pointsMaterial color="#ffd27a" size={0.12} transparent opacity={0.85} depthWrite={false} sizeAttenuation />
+        <pointsMaterial
+          map={sparkMap}
+          color="#ffd27a"
+          size={0.045}
+          transparent
+          opacity={0.55}
+          depthWrite={false}
+          sizeAttenuation
+          blending={THREE.AdditiveBlending}
+        />
       </points>
     </group>
   )
@@ -707,21 +868,21 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
     } else if (race.countdown > 0) {
       desired = new THREE.Vector3(
         player.x - Math.sin(player.heading) * 16,
-        player.y + 7.4,
+        player.y + 8.1,
         player.z - Math.cos(player.heading) * 16,
       )
-      look = new THREE.Vector3(player.x + Math.sin(player.heading) * 12, player.y + 1.4, player.z + Math.cos(player.heading) * 12)
+      look = new THREE.Vector3(player.x + Math.sin(player.heading) * 22, player.y + 3.2, player.z + Math.cos(player.heading) * 22)
     } else {
-      const back = 6.1 + player.speed * 0.04
+      const back = 6.4 + player.speed * 0.04
       desired = new THREE.Vector3(
         player.x - Math.sin(player.heading) * back,
-        player.y + 2.55 + player.speed * 0.01,
+        player.y + 3.35 + player.speed * 0.01,
         player.z - Math.cos(player.heading) * back,
       )
       look = new THREE.Vector3(
-        player.x + Math.sin(player.heading) * 11,
-        player.y + 1.2,
-        player.z + Math.cos(player.heading) * 11,
+        player.x + Math.sin(player.heading) * 18,
+        player.y + 2.55,
+        player.z + Math.cos(player.heading) * 18,
       )
     }
     if (pos.current.lengthSq() === 0) pos.current.copy(desired)
