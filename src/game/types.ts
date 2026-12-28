@@ -1,5 +1,6 @@
 export type Team = 'bleu' | 'rouge'
 export type Difficulty = 'detente' | 'normal' | 'feroce'
+export type PlayMode = 'match' | 'libre'
 export type PickupKind = 'eclair' | 'anneau'
 export type Winner = Team | 'nul'
 
@@ -99,12 +100,17 @@ export interface MatchState {
   difficulty: Difficulty
   seed: number
   countdown: number
+  playMode: PlayMode
+  halfW: number
+  halfD: number
 }
 
 export interface MatchConfig {
   seed?: number
   difficulty?: Difficulty
   openingCountdown?: boolean
+  playMode?: PlayMode
+  withBots?: boolean
 }
 
 export const EMPTY_INPUT: BikeInput = {

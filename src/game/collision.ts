@@ -12,13 +12,14 @@ import { circleHitsAabb, distPointToSegment, headingForward } from './math'
 import { forEachSegment } from './trail'
 import type { Bike, MatchState, Obstacle, TrailBuffer } from './types'
 
-export function hitsArenaWall(x: number, z: number, radius = BIKE_RADIUS): boolean {
-  return (
-    x < -ARENA_HALF_W + radius ||
-    x > ARENA_HALF_W - radius ||
-    z < -ARENA_HALF_D + radius ||
-    z > ARENA_HALF_D - radius
-  )
+export function hitsArenaWall(
+  x: number,
+  z: number,
+  radius = BIKE_RADIUS,
+  halfW = ARENA_HALF_W,
+  halfD = ARENA_HALF_D,
+): boolean {
+  return x < -halfW + radius || x > halfW - radius || z < -halfD + radius || z > halfD - radius
 }
 
 export function hitsObstacle(x: number, z: number, obstacles: Obstacle[], radius = BIKE_RADIUS): boolean {
@@ -68,9 +69,9 @@ function parallelEnough(heading: number, tx: number, tz: number): boolean {
   return align >= 1 - GRIND_PARALLEL
 }
 
-function nearWallGrind(bike: Bike): boolean {
-  const limitX = ARENA_HALF_W - BIKE_RADIUS
-  const limitZ = ARENA_HALF_D - BIKE_RADIUS
+function nearWallGrind(bike: Bike, halfW: number, halfD: number): boolean {
+  const limitX = halfW - BIKE_RADIUS
+  const limitZ = halfD - BIKE_RADIUS
   const gapX = Math.min(limitX - Math.abs(bike.x), GRIND_GAP + 1)
   const gapZ = Math.min(limitZ - Math.abs(bike.z), GRIND_GAP + 1)
   const fwd = headingForward(bike.heading)
@@ -117,14 +118,18 @@ function nearTrailGrind(state: MatchState, bike: Bike): boolean {
 
 export function isGrinding(state: MatchState, bike: Bike): boolean {
   if (!bike.alive) return false
-  return nearWallGrind(bike) || nearObstacleGrind(bike, state.obstacles) || nearTrailGrind(state, bike)
+  return (
+    nearWallGrind(bike, state.halfW, state.halfD) ||
+    nearObstacleGrind(bike, state.obstacles) ||
+    nearTrailGrind(state, bike)
+  )
 }
 
-export function clampInsideArena(bike: Bike): void {
-  const minX = -ARENA_HALF_W + BIKE_RADIUS
-  const maxX = ARENA_HALF_W - BIKE_RADIUS
-  const minZ = -ARENA_HALF_D + BIKE_RADIUS
-  const maxZ = ARENA_HALF_D - BIKE_RADIUS
+export function clampInsideArena(bike: Bike, halfW = ARENA_HALF_W, halfD = ARENA_HALF_D): void {
+  const minX = -halfW + BIKE_RADIUS
+  const maxX = halfW - BIKE_RADIUS
+  const minZ = -halfD + BIKE_RADIUS
+  const maxZ = halfD - BIKE_RADIUS
   bike.x = Math.max(minX, Math.min(maxX, bike.x))
   bike.z = Math.max(minZ, Math.min(maxZ, bike.z))
 }

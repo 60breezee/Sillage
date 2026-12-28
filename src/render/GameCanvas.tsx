@@ -14,6 +14,7 @@ import {
   type Difficulty,
   type GameEvent,
   type MatchState,
+  type PlayMode,
 } from '../game'
 import { audioEngine } from '../audio/AudioEngine'
 import { readBikeInput, type ControlState } from '../input/controls'
@@ -34,6 +35,7 @@ export interface HudSnapshot {
   playerAlive: boolean
   playerHeading: number
   countdown: number
+  playMode: PlayMode
 }
 
 function PostFX() {
@@ -41,7 +43,7 @@ function PostFX() {
   const bundle = useMemo(() => {
     const composer = new EffectComposer(gl)
     const renderPass = new RenderPass(scene, camera)
-    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.74, 0.45, 0.84)
+    const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.22, 0.94)
     const output = new OutputPass()
     composer.addPass(renderPass)
     composer.addPass(bloom)
@@ -51,13 +53,13 @@ function PostFX() {
 
   useEffect(() => {
     const compact = size.width < 900
-    bundle.composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+    const ratio = Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.15)
+    bundle.composer.setPixelRatio(ratio)
     bundle.composer.setSize(size.width, size.height)
-    const scale = compact ? 0.5 : 0.62
-    bundle.bloom.setSize(Math.max(1, size.width * scale), Math.max(1, size.height * scale))
-    bundle.bloom.threshold = 0.9
-    bundle.bloom.strength = compact ? 0.48 : 0.55
-    bundle.bloom.radius = 0.4
+    bundle.bloom.setSize(Math.max(1, size.width * 0.5), Math.max(1, size.height * 0.5))
+    bundle.bloom.threshold = 0.94
+    bundle.bloom.strength = compact ? 0.22 : 0.28
+    bundle.bloom.radius = 0.22
   }, [bundle, size])
 
   useEffect(() => {
@@ -175,6 +177,7 @@ function SimLoop({
         playerAlive: player.alive,
         playerHeading: player.heading,
         countdown: match.countdown,
+        playMode: match.playMode,
       })
     }
   })
@@ -213,6 +216,8 @@ export function GameCanvas({
   difficulty,
   seed,
   mode,
+  playMode,
+  withBots,
   paused,
   controlsRef,
   onHud,
@@ -221,28 +226,44 @@ export function GameCanvas({
   difficulty: Difficulty
   seed: number
   mode: 'menu' | 'match'
+  playMode: PlayMode
+  withBots: boolean
   paused: boolean
   controlsRef: React.MutableRefObject<ControlState>
   onHud: (hud: HudSnapshot) => void
   resetToken: number
 }) {
-  const matchRef = useRef(createMatch({ difficulty, seed, openingCountdown: mode === 'match' }))
+  const matchRef = useRef(
+    createMatch({
+      difficulty,
+      seed,
+      openingCountdown: mode === 'match',
+      playMode: mode === 'match' ? playMode : 'match',
+      withBots,
+    }),
+  )
   const shakeRef = useRef(0)
   const burstRef = useRef<{ x: number; z: number; t: number } | null>(null)
 
   useEffect(() => {
-    matchRef.current = createMatch({ difficulty, seed, openingCountdown: mode === 'match' })
-  }, [difficulty, seed, resetToken, mode])
+    matchRef.current = createMatch({
+      difficulty,
+      seed,
+      openingCountdown: mode === 'match',
+      playMode: mode === 'match' ? playMode : 'match',
+      withBots,
+    })
+  }, [difficulty, seed, resetToken, mode, playMode, withBots])
 
   return (
     <Canvas
-      dpr={[1, 1.25]}
-      gl={{ antialias: true, powerPreference: 'high-performance', alpha: false }}
-      camera={{ fov: 56, near: 0.1, far: 280, position: [0, 14, 26] }}
+      dpr={[1, 1.15]}
+      gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
+      camera={{ fov: 56, near: 0.1, far: 420, position: [0, 14, 26] }}
       onCreated={({ gl }) => {
-        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25))
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15))
         gl.toneMapping = THREE.ACESFilmicToneMapping
-        gl.toneMappingExposure = 1.02
+        gl.toneMappingExposure = 1.05
         gl.outputColorSpace = THREE.SRGBColorSpace
       }}
     >
@@ -255,7 +276,13 @@ export function GameCanvas({
         shakeRef={shakeRef}
         burstRef={burstRef}
       />
-      <Scene matchRef={matchRef} mode={mode} shakeRef={shakeRef} burstRef={burstRef} />
+      <Scene
+        matchRef={matchRef}
+        mode={mode}
+        playMode={mode === 'match' ? playMode : 'match'}
+        shakeRef={shakeRef}
+        burstRef={burstRef}
+      />
       <PostFX />
       <Telemetry />
     </Canvas>

@@ -83,81 +83,6 @@ function invertedMark(
   }
 }
 
-function solidTrapezoid(
-  group: THREE.Group,
-  material: THREE.Material,
-  along: 'x' | 'z',
-  sign: number,
-  center: number,
-  wall: number,
-) {
-  const shape = new THREE.Shape()
-  shape.moveTo(-4.3, 1.7)
-  shape.lineTo(4.3, 1.7)
-  shape.lineTo(3.15, 8.1)
-  shape.lineTo(-3.15, 8.1)
-  shape.closePath()
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: false })
-  const mesh = new THREE.Mesh(geo, material)
-  if (along === 'x') {
-    mesh.position.set(center, 0, sign * (wall + 0.55))
-    if (sign < 0) mesh.rotation.y = Math.PI
-  } else {
-    mesh.rotation.y = sign > 0 ? -Math.PI / 2 : Math.PI / 2
-    mesh.position.set(sign * (wall + 0.55), 0, center)
-  }
-  group.add(mesh)
-}
-
-function trapezoidBay(
-  group: THREE.Group,
-  line: THREE.Material,
-  panel: THREE.Material,
-  recess: THREE.Material,
-  along: 'x' | 'z',
-  sign: number,
-  center: number,
-  wall: number,
-) {
-  const outer = 4.6
-  const inner = 3.15
-  const y0 = 1.55
-  const y1 = 8.4
-  const inset = 1.15
-  const place = (u: number, y: number, depth: number): [number, number, number] =>
-    along === 'x' ? [center + u, y, sign * (wall + depth)] : [sign * (wall + depth), y, center + u]
-
-  const frame = (halfB: number, halfT: number, depth: number, thick: number) => {
-    const bl = place(-halfB, y0, depth)
-    const br = place(halfB, y0, depth)
-    const tl = place(-halfT, y1, depth)
-    const tr = place(halfT, y1, depth)
-    beam(group, line, bl[0], bl[1], bl[2], tl[0], tl[1], tl[2], thick * 1.35)
-    beam(group, line, br[0], br[1], br[2], tr[0], tr[1], tr[2], thick * 1.35)
-    beam(group, line, tl[0], tl[1], tl[2], tr[0], tr[1], tr[2], thick * 1.35)
-    beam(group, line, bl[0], bl[1], bl[2], br[0], br[1], br[2], thick)
-  }
-  frame(outer, outer - inset, 0.08, 0.038)
-  frame(inner, inner - inset * 0.7, 0.02, 0.022)
-
-  const panelMesh = new THREE.Mesh(
-    along === 'x' ? new THREE.BoxGeometry(inner * 1.85, 6.2, 0.28) : new THREE.BoxGeometry(0.28, 6.2, inner * 1.85),
-    panel,
-  )
-  const recessMesh = new THREE.Mesh(
-    along === 'x' ? new THREE.BoxGeometry(outer * 2.05, 7.6, 0.55) : new THREE.BoxGeometry(0.55, 7.6, outer * 2.05),
-    recess,
-  )
-  if (along === 'x') {
-    panelMesh.position.set(center, 4.9, sign * (wall + 0.42))
-    recessMesh.position.set(center, 4.85, sign * (wall + 0.72))
-  } else {
-    panelMesh.position.set(sign * (wall + 0.42), 4.9, center)
-    recessMesh.position.set(sign * (wall + 0.72), 4.85, center)
-  }
-  group.add(recessMesh, panelMesh)
-}
-
 export function createStadiumShell(): THREE.Group {
   const group = new THREE.Group()
   const wall = new THREE.MeshStandardMaterial({
@@ -187,8 +112,8 @@ export function createStadiumShell(): THREE.Group {
     metalness: 0.02,
     side: THREE.DoubleSide,
   })
-  const cyan = new THREE.MeshBasicMaterial({ color: '#4ecfe0', toneMapped: false })
-  const cyanSoft = new THREE.MeshBasicMaterial({ color: '#1a6270', toneMapped: false })
+  const cyan = new THREE.MeshBasicMaterial({ color: '#7af6ff', toneMapped: false })
+  const cyanSoft = new THREE.MeshBasicMaterial({ color: '#2a8ea0', toneMapped: false })
   const glow = new THREE.MeshBasicMaterial({
     color: '#3ad4e8',
     toneMapped: false,
@@ -252,16 +177,50 @@ export function createStadiumShell(): THREE.Group {
   addBleachers(false, -1)
   addBleachers(false, 1)
 
+  const arch = (
+    along: 'x' | 'z',
+    sign: number,
+    center: number,
+    span: number,
+  ) => {
+    const base = along === 'x' ? d + 2.1 : w + 2.1
+    const topInset = 2.6
+    const y0 = 1.7
+    const y1 = 10.2
+    const halfB = span * 0.5
+    const halfT = span * 0.28
+    const at = (u: number, y: number, depth: number): [number, number, number] =>
+      along === 'x'
+        ? [center + u, y, sign * (base - depth)]
+        : [sign * (base - depth), y, center + u]
+    const bl = at(-halfB, y0, 0)
+    const br = at(halfB, y0, 0)
+    const tl = at(-halfT, y1, topInset)
+    const tr = at(halfT, y1, topInset)
+    const apex = at(0, y1 + 0.15, topInset + 0.35)
+    beam(group, cyan, bl[0], bl[1], bl[2], tl[0], tl[1], tl[2], 0.12)
+    beam(group, cyan, br[0], br[1], br[2], tr[0], tr[1], tr[2], 0.12)
+    beam(group, cyan, tl[0], tl[1], tl[2], apex[0], apex[1], apex[2], 0.09)
+    beam(group, cyan, tr[0], tr[1], tr[2], apex[0], apex[1], apex[2], 0.09)
+    const il = at(-halfT * 0.55, y0 + 2.4, topInset * 0.45)
+    const ir = at(halfT * 0.55, y0 + 2.4, topInset * 0.45)
+    beam(group, cyanSoft, il[0], il[1], il[2], apex[0], apex[1] - 1.6, apex[2], 0.035)
+    beam(group, cyanSoft, ir[0], ir[1], ir[2], apex[0], apex[1] - 1.6, apex[2], 0.035)
+    const panelMesh = new THREE.Mesh(
+      along === 'x'
+        ? new THREE.BoxGeometry(span * 0.72, 7.4, 0.35)
+        : new THREE.BoxGeometry(0.35, 7.4, span * 0.72),
+      panel,
+    )
+    const placed = at(0, 5.6, 0.9)
+    panelMesh.position.set(placed[0], placed[1], placed[2])
+    if (along === 'z') panelMesh.rotation.y = Math.PI / 2
+    group.add(panelMesh)
+  }
+
   for (const sign of [-1, 1] as const) {
-    for (let x = -w + 8; x <= w - 8; x += 9.2) {
-      solidTrapezoid(group, panel, 'x', sign, x, d + 0.15)
-      trapezoidBay(group, cyan, panel, recess, 'x', sign, x, d + 0.15)
-    }
-    for (let z = -d + 8; z <= d - 8; z += 9.2) {
-      if (Math.abs(z) < 7.5) continue
-      solidTrapezoid(group, panel, 'z', sign, z, w + 0.15)
-      trapezoidBay(group, cyan, panel, recess, 'z', sign, z, w + 0.15)
-    }
+    for (const center of [-26, 0, 26]) arch('x', sign, center, 16.5)
+    for (const center of [-16, 16]) arch('z', sign, center, 14)
   }
 
   for (const sign of [-1, 1] as const) {

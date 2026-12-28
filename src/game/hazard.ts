@@ -1,25 +1,27 @@
-import { ARENA_HALF_D, ARENA_HALF_W, BIKE_RADIUS, OWN_TRAIL_GRACE } from './constants'
+import { BIKE_RADIUS, FREE_HALF_D, FREE_HALF_W, OWN_TRAIL_GRACE } from './constants'
 import { forEachSegment } from './trail'
 import type { MatchState } from './types'
 
 export const HAZARD_CELL = 1.15
 const PAD = 3
-export const HAZARD_COLS = Math.ceil((ARENA_HALF_W * 2 + PAD * 2) / HAZARD_CELL)
-export const HAZARD_ROWS = Math.ceil((ARENA_HALF_D * 2 + PAD * 2) / HAZARD_CELL)
+export const HAZARD_COLS = Math.ceil((FREE_HALF_W * 2 + PAD * 2) / HAZARD_CELL)
+export const HAZARD_ROWS = Math.ceil((FREE_HALF_D * 2 + PAD * 2) / HAZARD_CELL)
 
 const grid = new Uint8Array(HAZARD_COLS * HAZARD_ROWS)
+let boundW = FREE_HALF_W
+let boundD = FREE_HALF_D
 
 function cellIndex(x: number, z: number): number {
-  const cx = Math.floor((x + ARENA_HALF_W + PAD) / HAZARD_CELL)
-  const cz = Math.floor((z + ARENA_HALF_D + PAD) / HAZARD_CELL)
+  const cx = Math.floor((x + boundW + PAD) / HAZARD_CELL)
+  const cz = Math.floor((z + boundD + PAD) / HAZARD_CELL)
   if (cx < 0 || cz < 0 || cx >= HAZARD_COLS || cz >= HAZARD_ROWS) return -1
   return cz * HAZARD_COLS + cx
 }
 
 function mark(x: number, z: number, radius: number): void {
   const r = Math.ceil(radius / HAZARD_CELL)
-  const cx = Math.floor((x + ARENA_HALF_W + PAD) / HAZARD_CELL)
-  const cz = Math.floor((z + ARENA_HALF_D + PAD) / HAZARD_CELL)
+  const cx = Math.floor((x + boundW + PAD) / HAZARD_CELL)
+  const cz = Math.floor((z + boundD + PAD) / HAZARD_CELL)
   for (let dz = -r; dz <= r; dz += 1) {
     for (let dx = -r; dx <= r; dx += 1) {
       const ix = cx + dx
@@ -31,6 +33,8 @@ function mark(x: number, z: number, radius: number): void {
 }
 
 export function rebuildHazardGrid(state: MatchState): void {
+  boundW = state.halfW
+  boundD = state.halfD
   grid.fill(0)
   for (const bike of state.bikes) {
     forEachSegment(bike.trail, (ax, az, bx, bz, t) => {

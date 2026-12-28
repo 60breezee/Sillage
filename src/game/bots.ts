@@ -1,4 +1,4 @@
-import { ARENA_HALF_D, ARENA_HALF_W, BIKE_RADIUS } from './constants'
+import { BIKE_RADIUS } from './constants'
 import { dist, headingForward, wrapAngle } from './math'
 import { hitsArenaWall, hitsObstacle } from './collision'
 import { hazardAt } from './hazard'
@@ -42,7 +42,7 @@ function probeDistance(state: MatchState, bike: Bike, heading: number, maxLook: 
   for (let d = 1.05; d <= maxLook; d += step) {
     const x = bike.x + fwd.x * d
     const z = bike.z + fwd.z * d
-    if (hitsArenaWall(x, z, BIKE_RADIUS + 0.55)) return d
+    if (hitsArenaWall(x, z, BIKE_RADIUS + 0.55, state.halfW, state.halfD)) return d
     if (hitsObstacle(x, z, state.obstacles, BIKE_RADIUS + 0.35)) return d
     if (hazardAt(x, z)) return d
   }
@@ -77,21 +77,21 @@ function nearestEnemy(state: MatchState, bike: Bike): Bike | null {
   return best
 }
 
-function inwardHeading(bike: Bike): number {
-  const nearX = Math.abs(bike.x) > ARENA_HALF_W - 9
-  const nearZ = Math.abs(bike.z) > ARENA_HALF_D - 7
+function inwardHeading(bike: Bike, halfW: number, halfD: number): number {
+  const nearX = Math.abs(bike.x) > halfW - 9
+  const nearZ = Math.abs(bike.z) > halfD - 7
   const inwardX = nearX ? (bike.x > 0 ? -1 : 1) : 0
   const inwardZ = nearZ ? (bike.z > 0 ? -1 : 1) : 0
   if (inwardX === 0 && inwardZ === 0) return bike.heading
   return Math.atan2(inwardX, inwardZ)
 }
 
-function headingAwayFromWall(bike: Bike): boolean {
+function headingAwayFromWall(bike: Bike, halfW: number, halfD: number): boolean {
   const fwd = headingForward(bike.heading)
-  if (bike.x > ARENA_HALF_W - 9 && fwd.x > 0.15) return false
-  if (bike.x < -ARENA_HALF_W + 9 && fwd.x < -0.15) return false
-  if (bike.z > ARENA_HALF_D - 7 && fwd.z > 0.15) return false
-  if (bike.z < -ARENA_HALF_D + 7 && fwd.z < -0.15) return false
+  if (bike.x > halfW - 9 && fwd.x > 0.15) return false
+  if (bike.x < -halfW + 9 && fwd.x < -0.15) return false
+  if (bike.z > halfD - 7 && fwd.z > 0.15) return false
+  if (bike.z < -halfD + 7 && fwd.z < -0.15) return false
   return true
 }
 
@@ -101,8 +101,7 @@ export function thinkBot(state: MatchState, bike: Bike): BikeInput {
   const pickup = nearestPickup(state, bike)
   const enemy = nearestEnemy(state, bike)
   const forwardLook = probeDistance(state, bike, bike.heading, tune.look)
-  const nearEdge =
-    Math.abs(bike.x) > ARENA_HALF_W - 9 || Math.abs(bike.z) > ARENA_HALF_D - 7
+  const nearEdge = Math.abs(bike.x) > state.halfW - 9 || Math.abs(bike.z) > state.halfD - 7
 
   let bestScore = -Infinity
   let bestHeading = bike.heading
@@ -125,7 +124,7 @@ export function thinkBot(state: MatchState, bike: Bike): BikeInput {
       score += align * tune.aggression * 2.4
     }
     if (nearEdge) {
-      const align = 1 - Math.abs(wrapAngle(inwardHeading(bike) - heading)) / Math.PI
+      const align = 1 - Math.abs(wrapAngle(inwardHeading(bike, state.halfW, state.halfD) - heading)) / Math.PI
       score += align * 7.5
     }
     if (score > bestScore) {
@@ -135,8 +134,8 @@ export function thinkBot(state: MatchState, bike: Bike): BikeInput {
     }
   }
 
-  if (nearEdge && !headingAwayFromWall(bike)) {
-    bestHeading = inwardHeading(bike)
+  if (nearEdge && !headingAwayFromWall(bike, state.halfW, state.halfD)) {
+    bestHeading = inwardHeading(bike, state.halfW, state.halfD)
     bestLook = probeDistance(state, bike, bestHeading, tune.look)
   } else if (forwardLook < tune.panic) {
     const leftLook = probeDistance(state, bike, wrapAngle(bike.heading - 1.2), tune.look)

@@ -15,8 +15,6 @@ void main() {
   vec3 horizon = vec3(0.01, 0.018, 0.028);
   vec3 col = mix(horizon, zenith, smoothstep(-0.08, 0.62, h));
   gl_FragColor = vec4(col, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
 }
 `
 
@@ -64,7 +62,7 @@ void main() {
   float accent = smoothstep(0.02, 0.14, glow) * (1.0 - ribbon);
   float mirror = 0.012 + 0.28 * accent + 0.42 * ribbon;
   float tile = 0.992 + 0.008 * sin(floor(p.x / 1.55) * 1.7 + floor(p.y / 1.55) * 2.3);
-  vec3 base = vec3(0.0035, 0.005, 0.007) * tile;
+  vec3 base = vec3(0.012, 0.016, 0.02) * tile;
   float spec = pow(max(dot(normalize(vView), normalize(vec3(0.12, 0.94, 0.18))), 0.0), 90.0);
   vec3 col = base + refl * mirror;
   col += vec3(0.018, 0.026, 0.032) * fine * 0.55;
@@ -74,8 +72,6 @@ void main() {
   float vignette = smoothstep(68.0, 18.0, length(p));
   col *= mix(0.86 + vignette * 0.14, 1.0, ribbon);
   gl_FragColor = vec4(col, 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
 }
 `
 
@@ -126,20 +122,18 @@ void main() {
   float nearFade = mix(smoothstep(6.4, 9.6, vViewDepth), 1.0, step(0.5, uMirror));
   float screenV = gl_FragCoord.y / max(uResolution.y, 1.0);
   float hudFade = mix(smoothstep(0.22, 0.46, screenV), 1.0, step(0.5, uMirror));
-  vec3 body = uColor * (0.55 + rise * 0.32 + fres * 0.14 + uBoost * 0.1);
-  vec3 crestCol = mix(uColor, vec3(1.0), 0.82) * (1.95 + uBoost * 0.22);
-  vec3 footCol = mix(uColor, vec3(1.0), 0.3) * 1.18;
+  vec3 body = uColor * (0.72 + rise * 0.22 + fres * 0.08 + uBoost * 0.06);
+  vec3 crestCol = mix(uColor, vec3(1.0), 0.28) * (1.15 + uBoost * 0.08);
+  vec3 footCol = uColor * 0.85;
   vec3 col = mix(body, crestCol, crest);
-  col = mix(col, footCol, foot * 0.7);
-  float alpha = fade * mix(0.08, 0.22, rise);
-  alpha = max(alpha, crest * fade * 0.9);
-  alpha = max(alpha, foot * fade * 0.48);
+  col = mix(col, footCol, foot * 0.35);
+  float alpha = fade * mix(0.05, 0.16, rise);
+  alpha = max(alpha, crest * fade * 0.72);
+  alpha = max(alpha, foot * fade * 0.18);
   alpha *= nearFade * hudFade;
   if (uMirror > 0.5) alpha *= 0.7;
   if (alpha < 0.02 || fade < 0.03) discard;
   gl_FragColor = vec4(col, alpha);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
 }
 `
 
@@ -168,15 +162,14 @@ varying float vWorldY;
 void main() {
   if (uMirror > 0.5 && vWorldY < 0.0) discard;
   float fade = smoothstep(0.0, 0.08, vAge);
-  float radial = 1.0 - smoothstep(0.0, 1.0, abs(vSide));
+  float edge = abs(vSide);
+  float radial = exp(-edge * edge * 3.4);
   float screenV = gl_FragCoord.y / max(uResolution.y, 1.0);
   float hudFade = mix(smoothstep(0.22, 0.46, screenV), 1.0, step(0.5, uMirror));
-  float alpha = fade * radial * radial * 0.22 * hudFade;
-  if (uMirror > 0.5) alpha *= 0.55;
-  if (alpha < 0.012) discard;
-  vec3 col = uColor * (0.85 + radial * 0.55);
+  float alpha = fade * radial * 0.16 * hudFade;
+  if (uMirror > 0.5) alpha *= 0.4;
+  if (alpha < 0.008) discard;
+  vec3 col = uColor * (0.55 + radial * 0.35);
   gl_FragColor = vec4(col, alpha);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
 }
 `

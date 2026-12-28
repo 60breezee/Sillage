@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Difficulty } from './game'
+import type { Difficulty, PlayMode } from './game'
 import { audioEngine } from './audio/AudioEngine'
 import { bindKeyboard, createControlState } from './input/controls'
 import { GameCanvas, type HudSnapshot } from './render/GameCanvas'
@@ -23,10 +23,13 @@ const INITIAL_HUD: HudSnapshot = {
   playerAlive: true,
   playerHeading: 0,
   countdown: 0,
+  playMode: 'match',
 }
 
 export default function App() {
   const [screen, setScreen] = useState<'menu' | 'match'>('menu')
+  const [playMode, setPlayMode] = useState<PlayMode>('match')
+  const [withBots, setWithBots] = useState(false)
   const [difficulty, setDifficulty] = useState<Difficulty>('normal')
   const [muted, setMuted] = useState(false)
   const [paused, setPaused] = useState(false)
@@ -85,12 +88,13 @@ export default function App() {
     }
   }, [screen, hud])
 
-  const startMatch = () => {
+  const startMatch = (mode: PlayMode = playMode) => {
     unlock()
+    setPlayMode(mode)
     setSeed((s) => s + 17)
     setResetToken((n) => n + 1)
     setPaused(false)
-    setHud({ ...INITIAL_HUD, countdown: 3 })
+    setHud({ ...INITIAL_HUD, countdown: 3, playMode: mode })
     setScreen('match')
   }
 
@@ -114,6 +118,8 @@ export default function App() {
         difficulty={difficulty}
         seed={seed}
         mode={screen}
+        playMode={playMode}
+        withBots={withBots}
         paused={paused}
         controlsRef={controlsRef}
         onHud={setHud}
@@ -123,9 +129,13 @@ export default function App() {
       {screen === 'menu' ? (
         <Welcome
           difficulty={difficulty}
+          playMode={playMode}
+          withBots={withBots}
           muted={muted}
           onDifficulty={setDifficulty}
-          onPlay={startMatch}
+          onPlayMode={setPlayMode}
+          onWithBots={setWithBots}
+          onPlay={() => startMatch(playMode)}
           onToggleMute={() => {
             unlock()
             setMuted((m) => !m)

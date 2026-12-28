@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Difficulty } from '../game'
+import type { Difficulty, PlayMode } from '../game'
 
 const PILLS: Array<{ id: Difficulty; label: string }> = [
   { id: 'detente', label: 'Détente' },
@@ -9,14 +9,22 @@ const PILLS: Array<{ id: Difficulty; label: string }> = [
 
 export function Welcome({
   difficulty,
+  playMode,
+  withBots,
   muted,
   onDifficulty,
+  onPlayMode,
+  onWithBots,
   onPlay,
   onToggleMute,
 }: {
   difficulty: Difficulty
+  playMode: PlayMode
+  withBots: boolean
   muted: boolean
   onDifficulty: (d: Difficulty) => void
+  onPlayMode: (mode: PlayMode) => void
+  onWithBots: (value: boolean) => void
   onPlay: () => void
   onToggleMute: () => void
 }) {
@@ -46,18 +54,57 @@ export function Welcome({
         <button type="button" className="primary" data-action="jouer" onClick={onPlay}>
           JOUER
         </button>
-        <div className="pills" role="group" aria-label="Difficulté">
-          {PILLS.map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              className={difficulty === pill.id ? 'pill active' : 'pill'}
-              onClick={() => onDifficulty(pill.id)}
-            >
-              {pill.label}
-            </button>
-          ))}
+        <div className="pills" role="group" aria-label="Mode de jeu">
+          <button
+            type="button"
+            className={playMode === 'match' ? 'pill active' : 'pill'}
+            data-action="mode-match"
+            onClick={() => onPlayMode('match')}
+          >
+            Match 3v3
+          </button>
+          <button
+            type="button"
+            className={playMode === 'libre' ? 'pill active' : 'pill'}
+            data-action="mode-libre"
+            onClick={() => onPlayMode('libre')}
+          >
+            Jeu libre
+          </button>
         </div>
+        {playMode === 'libre' ? (
+          <div className="pills" role="group" aria-label="Présence des bots">
+            <button
+              type="button"
+              className={!withBots ? 'pill active' : 'pill'}
+              data-action="libre-solo"
+              onClick={() => onWithBots(false)}
+            >
+              Solo
+            </button>
+            <button
+              type="button"
+              className={withBots ? 'pill active' : 'pill'}
+              data-action="libre-bots"
+              onClick={() => onWithBots(true)}
+            >
+              Avec bots
+            </button>
+          </div>
+        ) : (
+          <div className="pills" role="group" aria-label="Difficulté">
+            {PILLS.map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                className={difficulty === pill.id ? 'pill active' : 'pill'}
+                onClick={() => onDifficulty(pill.id)}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {commands ? (

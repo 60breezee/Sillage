@@ -34,13 +34,25 @@ export function MatchHud({
   return (
     <div className="hud">
       <div className="scoreline" data-hud="scoreboard">
-        <span className="filament bleu outer" />
-        <span className="team bleu">BLEU {hud.scoreBleu}</span>
-        <span className="filament bleu" />
-        <span className="clock">{formatClock(hud.remaining)}</span>
-        <span className="filament rouge" />
-        <span className="team rouge">{hud.scoreRouge} ROUGE</span>
-        <span className="filament rouge outer" />
+        {hud.playMode === 'libre' ? (
+          <>
+            <span className="filament bleu outer" />
+            <span className="team bleu">JEU LIBRE</span>
+            <span className="filament bleu" />
+            <span className="clock">{formatClock(hud.remaining)}</span>
+            <span className="filament rouge" />
+          </>
+        ) : (
+          <>
+            <span className="filament bleu outer" />
+            <span className="team bleu">BLEU {hud.scoreBleu}</span>
+            <span className="filament bleu" />
+            <span className="clock">{formatClock(hud.remaining)}</span>
+            <span className="filament rouge" />
+            <span className="team rouge">{hud.scoreRouge} ROUGE</span>
+            <span className="filament rouge outer" />
+          </>
+        )}
       </div>
 
       <button

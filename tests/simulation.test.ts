@@ -277,6 +277,25 @@ describe('grinding le long d’un mur', () => {
   })
 })
 
+describe('jeu libre', () => {
+  it('lance une session solo sans fin de match', () => {
+    const match = createMatch({ seed: 4, playMode: 'libre' })
+    expect(match.playMode).toBe('libre')
+    expect(match.bikes).toHaveLength(1)
+    expect(match.halfW).toBeGreaterThan(46)
+    expect(match.obstacles.length).toBeGreaterThan(8)
+    for (let i = 0; i < 60 * 8; i += 1) stepMatch(match, idle, FIXED_DT)
+    expect(match.ended).toBe(false)
+    expect(match.bikes[0].alive).toBe(true)
+  })
+
+  it('ajoute des bots quand le mode libre le demande', () => {
+    const match = createMatch({ seed: 4, playMode: 'libre', withBots: true })
+    expect(match.bikes.length).toBe(4)
+    expect(match.bikes.filter((bike) => !bike.isPlayer)).toHaveLength(3)
+  })
+})
+
 describe('pas fixe déterministe', () => {
   it('produit le même état pour la même graine et les mêmes entrées', () => {
     const a = createMatch({ seed: 42, difficulty: 'normal' })

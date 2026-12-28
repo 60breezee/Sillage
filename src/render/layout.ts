@@ -1,10 +1,10 @@
 // Moto affichée à l'échelle BIKE_SCALE. Le ruban naît juste derrière le pneu arrière.
 export const TRAIL_EMITTER_LOCAL = { x: 0, y: 0.08, z: -3.08 }
 export const TRAIL_RIBBON_BOTTOM = 0.0
-export const TRAIL_HEAD_TOP = 1.02
-export const TRAIL_RIBBON_TOP = 1.02
+export const TRAIL_HEAD_TOP = 0.42
+export const TRAIL_RIBBON_TOP = 0.42
 export const TRAIL_HALF_WIDTH = 0.01
-export const TRAIL_HALO_WIDTH = 0.55
+export const TRAIL_HALO_WIDTH = 0.22
 export const TRAIL_BACK = -TRAIL_EMITTER_LOCAL.z
 export const TRAIL_RISE_BACK = 3.28
 export const TRAIL_FULL_BACK = 3.72

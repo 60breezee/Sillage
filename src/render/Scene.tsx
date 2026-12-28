@@ -2,8 +2,6 @@ import { useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import {
-  ARENA_HALF_D,
-  ARENA_HALF_W,
   TRAIL_CAPACITY,
   TRAIL_TTL,
   headingForward,
@@ -37,6 +35,7 @@ import {
   trailFragment,
   trailVertex,
 } from './shaders'
+import { createFreePlatform } from './freePlatform'
 import { buildStadiumLines, createStadiumShell } from './stadium'
 
 const TEAM_COLOR: Record<Team, string> = {
@@ -67,14 +66,14 @@ function SkyDome() {
   )
 }
 
-function Floor() {
+function Floor({ matchRef }: { matchRef: React.MutableRefObject<MatchState> }) {
   const mesh = useRef<THREE.Mesh>(null)
   const { gl, scene, camera, size } = useThree()
   const target = useMemo(() => {
     const compact =
       typeof window !== 'undefined' &&
       (window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches)
-    return new THREE.WebGLRenderTarget(compact ? 768 : 1280, compact ? 384 : 640, {
+    return new THREE.WebGLRenderTarget(compact ? 384 : 640, compact ? 192 : 320, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       depthBuffer: true,
@@ -83,6 +82,17 @@ function Floor() {
   }, [])
   const reflectCam = useMemo(() => new THREE.PerspectiveCamera(), [])
   const texMatrix = useMemo(() => new THREE.Matrix4(), [])
+  const scratch = useMemo(
+    () => ({
+      reflector: new THREE.Vector3(0, 0.01, 0),
+      normal: new THREE.Vector3(0, 1, 0),
+      view: new THREE.Vector3(),
+      look: new THREE.Vector3(),
+      target: new THREE.Vector3(),
+    }),
+    [],
+  )
+  const frame = useRef(0)
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -103,17 +113,21 @@ function Floor() {
 
   useFrame(() => {
     if (!mesh.current || !(camera instanceof THREE.PerspectiveCamera)) return
-    const reflectorPosition = new THREE.Vector3(0, 0.01, 0)
-    const normal = new THREE.Vector3(0, 1, 0)
-    const view = new THREE.Vector3().subVectors(reflectorPosition, camera.position)
+    const halfW = matchRef.current.halfW
+    const halfD = matchRef.current.halfD
+    mesh.current.scale.set(halfW / 46, halfD / 34, 1)
+    frame.current += 1
+    if (frame.current < 2 || frame.current % 6 !== 0) return
+    const { reflector, normal, view, look, target: targetVec } = scratch
+    view.subVectors(reflector, camera.position)
     if (view.dot(normal) > 0) return
 
     view.reflect(normal).negate()
-    view.add(reflectorPosition)
+    view.add(reflector)
     reflectCam.position.copy(view)
 
-    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position)
-    const targetVec = reflectorPosition.clone().sub(look).reflect(normal).negate().add(reflectorPosition)
+    look.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position)
+    targetVec.copy(reflector).sub(look).reflect(normal).negate().add(reflector)
     reflectCam.up.set(0, 1, 0).applyQuaternion(camera.quaternion).reflect(normal)
     reflectCam.lookAt(targetVec)
     reflectCam.fov = camera.fov
@@ -139,9 +153,14 @@ function Floor() {
 
   return (
     <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} material={mat}>
-      <planeGeometry args={[ARENA_HALF_W * 2, ARENA_HALF_D * 2]} />
+      <planeGeometry args={[92, 68]} />
     </mesh>
   )
+}
+
+function FreeArena() {
+  const shell = useMemo(() => createFreePlatform(), [])
+  return <primitive object={shell} />
 }
 
 function Stadium() {
@@ -171,7 +190,8 @@ function makeTrailGeometry() {
   geo.setAttribute('aLift', new THREE.BufferAttribute(new Float32Array(count), 1))
   geo.setAttribute('aAge', new THREE.BufferAttribute(new Float32Array(count), 1))
   geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
-  geo.setIndex([])
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(MAX_TRAIL_SAMPLES * 18), 1))
+  geo.setDrawRange(0, 0)
   return geo
 }
 
@@ -181,7 +201,8 @@ function makeHaloGeometry() {
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
   geo.setAttribute('aSide', new THREE.BufferAttribute(new Float32Array(count), 1))
   geo.setAttribute('aAge', new THREE.BufferAttribute(new Float32Array(count), 1))
-  geo.setIndex([])
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(MAX_TRAIL_SAMPLES * 6), 1))
+  geo.setDrawRange(0, 0)
   return geo
 }
 
@@ -198,8 +219,12 @@ function fillTeamTrail(
   const hpos = halo.getAttribute('position') as THREE.BufferAttribute
   const hside = halo.getAttribute('aSide') as THREE.BufferAttribute
   const hage = halo.getAttribute('aAge') as THREE.BufferAttribute
-  const indices: number[] = []
-  const haloIndices: number[] = []
+  const wallIndex = wall.getIndex() as THREE.BufferAttribute
+  const haloIndex = halo.getIndex() as THREE.BufferAttribute
+  const wallData = wallIndex.array as Uint32Array
+  const haloData = haloIndex.array as Uint32Array
+  let wallCursor = 0
+  let haloCursor = 0
   let cursor = 0
 
   for (const bike of match.bikes) {
@@ -209,12 +234,12 @@ function fillTeamTrail(
     const base = cursor
     const hx = Math.sin(bike.heading)
     const hz = Math.cos(bike.heading)
-    const sampleX = new Float32Array(count)
-    const sampleZ = new Float32Array(count)
-    const sampleTx = new Float32Array(count)
-    const sampleTz = new Float32Array(count)
-    const sampleAge = new Float32Array(count)
-    const sampleAlong = new Float32Array(count)
+    const sampleX = scratchTrail(count)
+    const sampleZ = scratchTrail(count + 8)
+    const sampleTx = scratchTrail(count + 16)
+    const sampleTz = scratchTrail(count + 24)
+    const sampleAge = scratchTrail(count + 32)
+    const sampleAlong = scratchTrail(count + 40)
     for (let i = 0; i < count; i += 1) {
       const p = trailPoint(bike.trail, i)
       const prev = trailPoint(bike.trail, Math.max(0, i - 1))
@@ -309,8 +334,30 @@ function fillTeamTrail(
     for (let i = 0; i < count - 1; i += 1) {
       const a = (base + i) * TRAIL_VERTS
       const b = a + TRAIL_VERTS
-      indices.push(a, a + 2, b, a + 2, b + 2, b, a + 1, b + 1, a + 3, a + 3, b + 1, b + 3, a + 2, a + 3, b + 2, a + 3, b + 3, b + 2)
-      haloIndices.push(a, a + 1, b, a + 1, b + 1, b)
+      wallData[wallCursor++] = a
+      wallData[wallCursor++] = a + 2
+      wallData[wallCursor++] = b
+      wallData[wallCursor++] = a + 2
+      wallData[wallCursor++] = b + 2
+      wallData[wallCursor++] = b
+      wallData[wallCursor++] = a + 1
+      wallData[wallCursor++] = b + 1
+      wallData[wallCursor++] = a + 3
+      wallData[wallCursor++] = a + 3
+      wallData[wallCursor++] = b + 1
+      wallData[wallCursor++] = b + 3
+      wallData[wallCursor++] = a + 2
+      wallData[wallCursor++] = a + 3
+      wallData[wallCursor++] = b + 2
+      wallData[wallCursor++] = a + 3
+      wallData[wallCursor++] = b + 3
+      wallData[wallCursor++] = b + 2
+      haloData[haloCursor++] = a
+      haloData[haloCursor++] = a + 1
+      haloData[haloCursor++] = b
+      haloData[haloCursor++] = a + 1
+      haloData[haloCursor++] = b + 1
+      haloData[haloCursor++] = b
     }
   }
 
@@ -321,10 +368,20 @@ function fillTeamTrail(
   hpos.needsUpdate = true
   hside.needsUpdate = true
   hage.needsUpdate = true
-  wall.setIndex(indices)
-  wall.setDrawRange(0, indices.length)
-  halo.setIndex(haloIndices)
-  halo.setDrawRange(0, haloIndices.length)
+  wallIndex.needsUpdate = true
+  haloIndex.needsUpdate = true
+  wall.setDrawRange(0, wallCursor)
+  halo.setDrawRange(0, haloCursor)
+}
+
+const trailScratch: Float32Array[] = []
+function scratchTrail(slot: number): Float32Array {
+  const index = slot % 48
+  const existing = trailScratch[index]
+  if (existing && existing.length >= TRAIL_CAPACITY) return existing
+  const next = new Float32Array(TRAIL_CAPACITY)
+  trailScratch[index] = next
+  return next
 }
 
 function trailMaterial(color: string) {
@@ -462,13 +519,13 @@ function BikeModel({
     <group ref={group} scale={BIKE_SCALE}>
       <mesh geometry={geos.body} frustumCulled={false}>
         <meshPhysicalMaterial
-          color="#0b1218"
-          roughness={0.1}
-          metalness={0.9}
+          color="#070b10"
+          roughness={0.08}
+          metalness={0.92}
           clearcoat={1}
-          clearcoatRoughness={0.045}
+          clearcoatRoughness={0.03}
           envMap={env ?? undefined}
-          envMapIntensity={2.15}
+          envMapIntensity={2.4}
         />
       </mesh>
       <mesh geometry={geos.accents}>
@@ -683,28 +740,31 @@ function ChaseCamera({
 export function Scene({
   matchRef,
   mode,
+  playMode,
   shakeRef,
   burstRef,
 }: {
   matchRef: React.MutableRefObject<MatchState>
   mode: 'menu' | 'match'
+  playMode: 'match' | 'libre'
   shakeRef: React.MutableRefObject<number>
   burstRef: React.MutableRefObject<{ x: number; z: number; t: number } | null>
 }) {
   return (
     <>
       <color attach="background" args={['#02060a']} />
-      <fogExp2 attach="fog" args={['#02060c', 0.015]} />
-      <hemisphereLight args={['#4a7080', '#020406', 0.16]} />
-      <ambientLight intensity={0.03} color="#243840" />
-      <directionalLight position={[-8, 16, 6]} intensity={0.55} color="#e7f6ff" />
-      <directionalLight position={[10, 6, -10]} intensity={0.2} color="#7ad7ea" />
-      <directionalLight position={[0, 3.4, 10]} intensity={0.22} color="#f2fbff" />
-      <directionalLight position={[0, 2.4, -14]} intensity={0.38} color="#d8f4ff" />
-      <pointLight position={[0, 5.4, 0]} intensity={8} distance={80} color="#4a8898" />
+      <fogExp2 attach="fog" args={['#030810', 0.011]} />
+      <hemisphereLight args={['#6d93a4', '#04070b', 0.34]} />
+      <ambientLight intensity={0.06} color="#1c3038" />
+      <directionalLight position={[-10, 18, 8]} intensity={0.85} color="#e8f4ff" />
+      <directionalLight position={[12, 7, -8]} intensity={0.28} color="#7ad4e4" />
+      <directionalLight position={[0, 4.2, 12]} intensity={0.32} color="#f4fbff" />
+      <directionalLight position={[0, 3.2, -16]} intensity={0.42} color="#d4f2ff" />
+      <pointLight position={[0, 6.2, -28]} intensity={18} distance={46} color="#4ad4e8" />
+      <pointLight position={[0, 6.2, 28]} intensity={14} distance={42} color="#3ab8cc" />
       <SkyDome />
-      <Floor />
-      <Stadium />
+      <Floor matchRef={matchRef} />
+      {playMode === 'libre' ? <FreeArena /> : <Stadium />}
       <BikeFleet matchRef={matchRef} />
       <Trails matchRef={matchRef} />
       <Pickups matchRef={matchRef} />

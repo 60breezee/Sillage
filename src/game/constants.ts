@@ -4,6 +4,8 @@ export const MAX_STEPS_PER_FRAME = 6
 
 export const ARENA_HALF_W = 46
 export const ARENA_HALF_D = 34
+export const FREE_HALF_W = 92
+export const FREE_HALF_D = 70
 export const BIKE_RADIUS = 0.82
 export const TRAIL_RADIUS = 0.38
 

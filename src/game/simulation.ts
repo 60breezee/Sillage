@@ -28,8 +28,13 @@ import {
   SPEED_BUFF_MULT,
   TURN_RATE,
   WIN_SCORE,
+  ARENA_HALF_D,
+  ARENA_HALF_W,
+  FREE_HALF_D,
+  FREE_HALF_W,
 } from './constants'
 import { PICKUP_ZONES, SPAWNS, createObstacles } from './arena'
+import { FREE_PICKUP_ZONES, FREE_SPAWNS, createFreeObstacles } from './freeArena'
 import { thinkBot } from './bots'
 import { clampInsideArena, findTrailHit, hitsArenaWall, hitsObstacle, isGrinding } from './collision'
 import { clamp, dist, headingForward, wrapAngle } from './math'
@@ -45,6 +50,7 @@ import type {
   MatchState,
   Pickup,
   PickupKind,
+  PlayMode,
   Team,
   Winner,
 } from './types'
@@ -53,15 +59,15 @@ import { EMPTY_INPUT } from './types'
 const BLEU_NAMES = ['Pilote', 'Nacre', 'Lumen']
 const ROUGE_NAMES = ['Braise', 'Silex', 'Rubis']
 
-function makeBike(id: number): Bike {
-  const spawn = SPAWNS[id]
+function makeBike(id: number, playMode: PlayMode): Bike {
+  const spawn = playMode === 'libre' ? FREE_SPAWNS[id % FREE_SPAWNS.length] : SPAWNS[id]
   const team: Team = id < 3 ? 'bleu' : 'rouge'
   const names = team === 'bleu' ? BLEU_NAMES : ROUGE_NAMES
   return {
     id,
     team,
     isPlayer: id === 0,
-    name: names[id % 3],
+    name: playMode === 'libre' ? 'Pilote' : names[id % 3],
     x: spawn.x,
     z: spawn.z,
     heading: spawn.heading,
@@ -89,15 +95,19 @@ function makeBike(id: number): Bike {
 export function createMatch(config: MatchConfig = {}): MatchState {
   const seed = (config.seed ?? 1) >>> 0
   const difficulty: Difficulty = config.difficulty ?? 'normal'
+  const playMode: PlayMode = config.playMode ?? 'match'
+  const libre = playMode === 'libre'
+  const withBots = libre && Boolean(config.withBots)
+  const ids = libre ? (withBots ? [0, 3, 4, 5] : [0]) : [0, 1, 2, 3, 4, 5]
   const state: MatchState = {
     tick: 0,
     time: 0,
-    remaining: MATCH_DURATION,
+    remaining: libre ? 0 : MATCH_DURATION,
     scoreBleu: 0,
     scoreRouge: 0,
-    bikes: [0, 1, 2, 3, 4, 5].map(makeBike),
+    bikes: ids.map((id) => makeBike(id, playMode)),
     pickups: [],
-    obstacles: createObstacles(),
+    obstacles: libre ? createFreeObstacles() : createObstacles(),
     events: [],
     ended: false,
     winner: null,
@@ -107,9 +117,16 @@ export function createMatch(config: MatchConfig = {}): MatchState {
     difficulty,
     seed: seed || 1,
     countdown: config.openingCountdown ? MATCH_COUNTDOWN : 0,
+    playMode,
+    halfW: libre ? FREE_HALF_W : ARENA_HALF_W,
+    halfD: libre ? FREE_HALF_D : ARENA_HALF_D,
   }
   spawnPickup(state)
   spawnPickup(state)
+  if (libre) {
+    spawnPickup(state)
+    spawnPickup(state)
+  }
   return state
 }
 
@@ -117,10 +134,11 @@ function spawnPickup(state: MatchState): void {
   const live = state.pickups.filter((p) => p.alive).length
   if (live >= MAX_PICKUPS) return
   let placed = false
+  const zones = state.playMode === 'libre' ? FREE_PICKUP_ZONES : PICKUP_ZONES
   for (let attempt = 0; attempt < 12 && !placed; attempt += 1) {
-    const zoneRoll = rngRange(state.rngState, 0, PICKUP_ZONES.length)
+    const zoneRoll = rngRange(state.rngState, 0, zones.length)
     state.rngState = zoneRoll.state
-    const zone = PICKUP_ZONES[Math.min(PICKUP_ZONES.length - 1, Math.floor(zoneRoll.value))]
+    const zone = zones[Math.min(zones.length - 1, Math.floor(zoneRoll.value))]
     const rx = rngRange(state.rngState, -3.2, 3.2)
     state.rngState = rx.state
     const rz = rngRange(state.rngState, -3.2, 3.2)
@@ -178,7 +196,7 @@ function tryAbilities(state: MatchState, bike: Bike, input: BikeInput): void {
         const nz = (other.z - bike.z) / d
         other.x += nx * EMP_PUSH
         other.z += nz * EMP_PUSH
-        clampInsideArena(other)
+        clampInsideArena(other, state.halfW, state.halfD)
       }
     }
     state.events.push({ type: 'ability', bikeId: bike.id, ability: 'emp' })
@@ -203,8 +221,10 @@ function killBike(
   bike.dashTimer = 0
   bike.shieldTimer = 0
   const killerTeam: Team = killer && killer.team !== bike.team ? killer.team : bike.team === 'bleu' ? 'rouge' : 'bleu'
-  if (killerTeam === 'bleu') state.scoreBleu += 1
-  else state.scoreRouge += 1
+  if (state.playMode !== 'libre') {
+    if (killerTeam === 'bleu') state.scoreBleu += 1
+    else state.scoreRouge += 1
+  }
   const event: GameEvent = {
     type: 'takedown',
     victimId: bike.id,
@@ -238,7 +258,7 @@ function respawnBike(bike: Bike): void {
 }
 
 function resolveWinner(state: MatchState): void {
-  if (state.ended) return
+  if (state.ended || state.playMode === 'libre') return
   let winner: Winner | null = null
   if (state.scoreBleu >= WIN_SCORE || state.scoreRouge >= WIN_SCORE) {
     if (state.scoreBleu === state.scoreRouge) winner = 'nul'
@@ -324,11 +344,11 @@ function stepBike(state: MatchState, bike: Bike, input: BikeInput, dt: number): 
   collectPickups(state, bike)
 
   if (bike.invulnTimer > 0) {
-    clampInsideArena(bike)
+    clampInsideArena(bike, state.halfW, state.halfD)
     return
   }
 
-  if (hitsArenaWall(bike.x, bike.z)) {
+  if (hitsArenaWall(bike.x, bike.z, undefined, state.halfW, state.halfD)) {
     killBike(state, bike, null, 'mur')
     return
   }
@@ -359,7 +379,7 @@ export function stepMatch(state: MatchState, playerInput: BikeInput, dt = FIXED_
     return
   }
   state.time += dt
-  state.remaining = Math.max(0, MATCH_DURATION - state.time)
+  state.remaining = state.playMode === 'libre' ? state.time : Math.max(0, MATCH_DURATION - state.time)
 
   if (state.time >= state.nextPickupAt) {
     spawnPickup(state)
