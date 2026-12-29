@@ -226,7 +226,7 @@ describe('mode de match', () => {
     for (let i = 0; i < 30; i += 1) stepMatch(match, idle, FIXED_DT)
     expect(match.countdown).toBeGreaterThan(2)
     expect(match.time).toBe(0)
-    expect(match.remaining).toBe(210)
+    expect(match.remaining).toBe(180)
     match.bikes.forEach((bike, index) => {
       expect(bike.x).toBe(start[index].x)
       expect(bike.z).toBe(start[index].z)

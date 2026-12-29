@@ -20,6 +20,8 @@ interface SillageDebug {
 }
 
 interface Window {
+  __SILLAGE_READY__?: boolean
+  __SILLAGE_PENDING__?: number
   __SILLAGE__?: SillageDebug
   __SILLAGE_RACE__?: {
     x: number

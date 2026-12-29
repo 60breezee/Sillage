@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ControlState } from '../input/controls'
+import { touchSide, type ControlState } from '../input/controls'
 
 function hold(controls: ControlState, key: keyof ControlState, value: boolean): void {
   if (key === 'pausePressed') return
@@ -15,7 +15,7 @@ export function MobileControls({
   energy: number
   race?: boolean
 }) {
-  const pointers = useRef(new Map<number, { side: 'left' | 'right'; startX: number }>())
+  const pointers = useRef(new Map<number, 'left' | 'right'>())
   const [hint, setHint] = useState(true)
   const hintGone = useRef(false)
 
@@ -28,43 +28,31 @@ export function MobileControls({
   const syncSteer = () => {
     let left = false
     let right = false
-    for (const pointer of pointers.current.values()) {
-      if (pointer.side === 'left') left = true
-      if (pointer.side === 'right') right = true
+    for (const side of pointers.current.values()) {
+      if (side === 'left') left = true
+      if (side === 'right') right = true
     }
     controls.left = left
     controls.right = right
   }
 
   useEffect(() => {
-    const timer = window.setTimeout(hideHint, 2200)
+    const timer = window.setTimeout(hideHint, 2400)
     return () => window.clearTimeout(timer)
   }, [])
 
-  const zone = window.innerWidth * 0.46
-  const sideFor = (clientX: number, startX: number): 'left' | 'right' => {
-    const delta = clientX - startX
-    if (Math.abs(delta) > 16) return delta < 0 ? 'left' : 'right'
-    return clientX < zone / 2 ? 'left' : 'right'
-  }
-
   const onSteerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest('[data-mobile-control]')) return
-    if (e.clientX > zone) return
     e.preventDefault()
-    pointers.current.set(e.pointerId, {
-      side: e.clientX < zone / 2 ? 'left' : 'right',
-      startX: e.clientX,
-    })
+    pointers.current.set(e.pointerId, touchSide(e.clientX, window.innerWidth))
     e.currentTarget.setPointerCapture(e.pointerId)
     syncSteer()
     hideHint()
   }
 
   const onSteerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const pointer = pointers.current.get(e.pointerId)
-    if (!pointer) return
-    pointer.side = sideFor(e.clientX, pointer.startX)
+    if (!pointers.current.has(e.pointerId)) return
+    pointers.current.set(e.pointerId, touchSide(e.clientX, window.innerWidth))
     syncSteer()
   }
 
@@ -97,12 +85,13 @@ export function MobileControls({
       onPointerUp={onSteerUp}
       onPointerCancel={onSteerUp}
     >
-      <div className="steer-pad" aria-hidden="true">
-        <span className="steer-arrow">‹</span>
-        <span className="steer-ring" />
-        <span className="steer-arrow">›</span>
+      <div className="touch-zone left" data-touch-zone="left" aria-hidden="true">
+        <span>Gauche</span>
       </div>
-      {hint ? <div className="steer-hint">Pouce gauche pour diriger</div> : null}
+      <div className="touch-zone right" data-touch-zone="right" aria-hidden="true">
+        <span>Droite</span>
+      </div>
+      {hint ? <div className="steer-hint">Moitié gauche : virer à gauche. Moitié droite : virer à droite.</div> : null}
       <div className="mobile-abilities">
         {race ? (
           <>
@@ -115,25 +104,19 @@ export function MobileControls({
           </>
         ) : (
           <>
-        <button type="button" className="touch-btn small" data-mobile-control="look-left" aria-label="Regard gauche" {...bind('lookLeft')}>
-          Regard G
-        </button>
-        <button type="button" className="touch-btn small" data-mobile-control="look-right" aria-label="Regard droite" {...bind('lookRight')}>
-          Regard D
-        </button>
-        <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier" {...bind('bouclier')}>
-          Bouclier
-        </button>
-        <button type="button" className="touch-btn small" data-mobile-control="e" aria-label="Onde" {...bind('emp')}>
-          Onde
-        </button>
-        <button type="button" className="touch-btn small" data-mobile-control="f" aria-label="Dash" {...bind('dash')}>
-          Dash
-        </button>
-        <button type="button" className="touch-btn boost" data-mobile-control="boost" {...bind('boost')}>
-          <i className="boost-fill" style={{ width: `${fill}%` }} />
-          <span>Boost</span>
-        </button>
+            <button type="button" className="touch-btn small" data-mobile-control="q" aria-label="Bouclier" {...bind('bouclier')}>
+              Bouclier
+            </button>
+            <button type="button" className="touch-btn small" data-mobile-control="e" aria-label="Onde" {...bind('emp')}>
+              Onde
+            </button>
+            <button type="button" className="touch-btn small" data-mobile-control="f" aria-label="Dash" {...bind('dash')}>
+              Dash
+            </button>
+            <button type="button" className="touch-btn boost" data-mobile-control="boost" {...bind('boost')}>
+              <i className="boost-fill" style={{ width: `${fill}%` }} />
+              <span>Boost</span>
+            </button>
           </>
         )}
       </div>

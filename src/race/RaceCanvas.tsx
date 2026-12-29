@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { loadGltf, loadTexture } from './assets'
+import { beginLoadTask, endLoadTask, reportLoadProgress } from '../load/progress'
+import type { QualityProfile } from '../perf/quality'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
-import type { ControlState } from '../input/controls'
+import { steerFromSides, type ControlState } from '../input/controls'
 import { fbm, hash2 } from './noise'
 import { createRace, raceOrder, stepRace, type RaceState } from './sim'
 import {
@@ -34,21 +35,6 @@ export interface RaceHud {
   order: Array<{ name: string; time: number; player: boolean }>
   map: Array<{ x: number; z: number; player: boolean }>
   heading: number
-}
-
-const draco = new DRACOLoader()
-draco.setDecoderPath('/draco/')
-const gltfLoader = new GLTFLoader()
-gltfLoader.setDRACOLoader(draco)
-
-function loadTexture(url: string, repeat: number, srgb: boolean): THREE.Texture {
-  const texture = new THREE.TextureLoader().load(url)
-  texture.wrapS = THREE.RepeatWrapping
-  texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(repeat, repeat)
-  texture.anisotropy = 4
-  if (srgb) texture.colorSpace = THREE.SRGBColorSpace
-  return texture
 }
 
 const LEAF_CARDS: Array<[number, number, number, number]> = [
@@ -210,11 +196,12 @@ function createSoftParticleTexture(inner: string, mid: string): THREE.CanvasText
   return texture
 }
 
-function Terrain({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
+function Terrain({ trackId, segments }: { trackId: TrackId; segments: number }) {
   const track = useMemo(() => buildTrack(trackId), [trackId])
   const geometry = useMemo(() => {
+    beginLoadTask()
     const size = 560
-    const seg = compact ? 96 : 168
+    const seg = segments
     const geo = new THREE.PlaneGeometry(size, size, seg, seg)
     geo.rotateX(-Math.PI / 2)
     const pos = geo.attributes.position
@@ -236,8 +223,9 @@ function Terrain({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
     geo.computeVertexNormals()
+    endLoadTask('Relief du circuit')
     return geo
-  }, [track, compact])
+  }, [track, segments])
 
   const material = useMemo(() => {
     const grass = loadTexture('/assets/env/textures/grass_diff.jpg', 36, true)
@@ -518,18 +506,19 @@ function WetPatch({ trackId, compact }: { trackId: TrackId; compact: boolean }) 
   return <primitive object={reflector} />
 }
 
-function Scatter({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
+function Scatter({ trackId, scale }: { trackId: TrackId; scale: number }) {
   const track = useMemo(() => buildTrack(trackId), [trackId])
   const [group, setGroup] = useState<THREE.Group | null>(null)
   useEffect(() => {
     let live = true
+    beginLoadTask()
     const files = [
-      { url: '/assets/env/models/tree-jacaranda.glb', count: compact ? 42 : 86, height: 9.8, gap: 13 },
-      { url: '/assets/env/models/bush-fern.glb', count: compact ? 36 : 78, height: 1.7, gap: 9 },
-      { url: '/assets/env/models/rock-boulder-1.glb', count: compact ? 16 : 30, height: track.def.rockiness > 0.5 ? 2.6 : 1.6, gap: 12 },
-      { url: '/assets/env/models/rock-boulder-2.glb', count: compact ? 14 : 26, height: track.def.rockiness > 0.5 ? 3 : 1.8, gap: 13 },
+      { url: '/assets/env/models/tree-jacaranda.glb', count: Math.round(86 * scale), height: 9.8, gap: 13 },
+      { url: '/assets/env/models/bush-fern.glb', count: Math.round(78 * scale), height: 1.7, gap: 9 },
+      { url: '/assets/env/models/rock-boulder-1.glb', count: Math.round(30 * scale), height: track.def.rockiness > 0.5 ? 2.6 : 1.6, gap: 12 },
+      { url: '/assets/env/models/rock-boulder-2.glb', count: Math.round(26 * scale), height: track.def.rockiness > 0.5 ? 3 : 1.8, gap: 13 },
     ]
-    Promise.all(files.map((file) => gltfLoader.loadAsync(file.url))).then((gltfs) => {
+    Promise.all(files.map((file) => loadGltf(file.url))).then((gltfs) => {
       if (!live) return
       const root = new THREE.Group()
       gltfs.forEach((gltf, fileIndex) => {
@@ -594,11 +583,12 @@ function Scatter({ trackId, compact }: { trackId: TrackId; compact: boolean }) {
         })
       })
       setGroup(root)
-    })
+      endLoadTask('Décor du circuit')
+    }).catch(() => endLoadTask('Décor indisponible'))
     return () => {
       live = false
     }
-  }, [track, compact])
+  }, [track, scale])
   return group ? <primitive object={group} /> : null
 }
 
@@ -626,9 +616,10 @@ function BikeActor({
     const file = BIKE_CHOICES.find((bike) => bike.id === bikeId)?.file
     if (!file) return
     let live = true
-    gltfLoader.loadAsync(file).then((gltf) => {
+    beginLoadTask()
+    loadGltf(file).then((gltf) => {
       if (!live) return
-      const root = gltf.scene
+      const root = gltf.scene.clone(true)
       const box = new THREE.Box3().setFromObject(root)
       root.position.y -= box.min.y
       root.traverse((child) => {
@@ -660,7 +651,8 @@ function BikeActor({
         forkBase: fork?.quaternion.clone(),
       }
       setModel(root)
-    })
+      endLoadTask('Motos')
+    }).catch(() => endLoadTask('Moto indisponible'))
     return () => {
       live = false
     }
@@ -821,7 +813,15 @@ function Dust({ raceRef }: { raceRef: React.MutableRefObject<RaceState> }) {
   )
 }
 
-function SunRig({ raceRef, compact }: { raceRef: React.MutableRefObject<RaceState>; compact: boolean }) {
+function SunRig({
+  raceRef,
+  shadows,
+  shadowMap,
+}: {
+  raceRef: React.MutableRefObject<RaceState>
+  shadows: boolean
+  shadowMap: number
+}) {
   const light = useRef<THREE.DirectionalLight>(null)
   useFrame(() => {
     const player = raceRef.current.racers[0]
@@ -831,15 +831,15 @@ function SunRig({ raceRef, compact }: { raceRef: React.MutableRefObject<RaceStat
     sun.target.position.set(player.x, player.y, player.z)
     sun.target.updateMatrixWorld()
   })
-  const map = compact ? 512 : 1024
+  const map = shadowMap
   return (
     <directionalLight
       ref={light}
-      castShadow
+      castShadow={shadows}
       intensity={2.35}
       color="#fff3e0"
       shadow-mapSize={[map, map]}
-      shadow-radius={compact ? 2 : 4}
+      shadow-radius={shadows ? 2 : 1}
       shadow-bias={-0.0008}
       shadow-camera-near={2}
       shadow-camera-far={110}
@@ -898,11 +898,29 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
   return null
 }
 
-function Hdri() {
+function Hdri({ light }: { light: boolean }) {
   const { gl, scene } = useThree()
   useEffect(() => {
-    const loader = new HDRLoader()
     let env: THREE.Texture | null = null
+    let background: THREE.Texture | null = null
+    beginLoadTask()
+    if (light) {
+      const jpg = new THREE.TextureLoader().load('/assets/env/hdri/pizzo_pernice_puresky_1k_tonemapped.jpg', (texture) => {
+        texture.mapping = THREE.EquirectangularReflectionMapping
+        texture.colorSpace = THREE.SRGBColorSpace
+        scene.background = texture
+        scene.environment = texture
+        background = texture
+        endLoadTask('Ciel et lumière')
+      }, undefined, () => endLoadTask('Ciel indisponible'))
+      void jpg
+      return () => {
+        scene.environment = null
+        scene.background = null
+        background?.dispose()
+      }
+    }
+    const loader = new HDRLoader()
     loader.load('/assets/env/hdri/pizzo_pernice_puresky_1k.hdr', (hdr) => {
       const pmrem = new THREE.PMREMGenerator(gl)
       env = pmrem.fromEquirectangular(hdr).texture
@@ -910,12 +928,13 @@ function Hdri() {
       scene.background = hdr
       hdr.mapping = THREE.EquirectangularReflectionMapping
       pmrem.dispose()
-    })
+      endLoadTask('Ciel et lumière')
+    }, undefined, () => endLoadTask('Ciel indisponible'))
     return () => {
       scene.environment = null
       env?.dispose()
     }
-  }, [gl, scene])
+  }, [gl, scene, light])
   return null
 }
 
@@ -946,82 +965,42 @@ const GradeShader = {
   `,
 }
 
-const AoShader = {
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    tDepth: { value: null as THREE.Texture | null },
-    cameraNear: { value: 0.1 },
-    cameraFar: { value: 500 },
-    resolution: { value: new THREE.Vector2(1, 1) },
-  },
-  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform sampler2D tDepth;
-    uniform float cameraNear;
-    uniform float cameraFar;
-    uniform vec2 resolution;
-    varying vec2 vUv;
-    float readDepth(vec2 uv){
-      float z = texture2D(tDepth, uv).x;
-      return (cameraNear * cameraFar) / (cameraFar - z * (cameraFar - cameraNear));
-    }
-    void main(){
-      vec4 color = texture2D(tDiffuse, vUv);
-      float depth = readDepth(vUv);
-      float ao = 0.0;
-      vec2 texel = 1.0 / resolution;
-      for (int i = 0; i < 8; i++) {
-        float a = float(i) * 0.785398;
-        vec2 offset = vec2(cos(a), sin(a)) * texel * 3.5;
-        float sampleDepth = readDepth(vUv + offset);
-        ao += clamp((depth - sampleDepth) * 0.35, 0.0, 1.0);
-      }
-      ao = 1.0 - ao / 8.0 * 0.32;
-      gl_FragColor = vec4(color.rgb * ao, color.a);
-    }
-  `,
-}
-
 function RacePost({
   raceRef,
   compact,
+  enabled,
+  dpr,
 }: {
   raceRef: React.MutableRefObject<RaceState>
   compact: boolean
+  enabled: boolean
+  dpr: number
 }) {
   const { gl, scene, camera, size } = useThree()
   const composer = useMemo(() => {
-    const pixel = Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.25)
+    const pixel = Math.min(window.devicePixelRatio || 1, dpr)
     const target = new THREE.WebGLRenderTarget(size.width * pixel, size.height * pixel, {
       type: THREE.HalfFloatType,
       depthTexture: new THREE.DepthTexture(size.width * pixel, size.height * pixel),
     })
     const next = new EffectComposer(gl, target)
     next.addPass(new RenderPass(scene, camera))
-    if (!compact) next.addPass(new ShaderPass(AoShader))
     next.addPass(new ShaderPass(GradeShader))
     next.addPass(new OutputPass())
     return next
-  }, [gl, scene, camera, compact, size.width, size.height])
+  }, [gl, scene, camera, compact, dpr, size.width, size.height])
 
   useEffect(() => {
     composer.setSize(size.width, size.height)
-    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, compact ? 1 : 1.25))
+    composer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dpr))
   }, [composer, size, compact])
 
   useFrame(() => {
+    if (!enabled) return
     const grade = composer.passes.find((pass) => pass instanceof ShaderPass && pass.uniforms.uSpeed) as ShaderPass | undefined
     if (grade) grade.uniforms.uSpeed.value = Math.min(1, (raceRef.current.racers[0]?.speed ?? 0) / 32)
-    const ao = composer.passes.find((pass) => pass instanceof ShaderPass && pass.uniforms.tDepth) as ShaderPass | undefined
-    if (ao) {
-      ao.uniforms.tDepth.value = composer.readBuffer.depthTexture
-      ao.uniforms.resolution.value.set(size.width, size.height)
-      ao.uniforms.cameraNear.value = camera instanceof THREE.PerspectiveCamera ? camera.near : 0.1
-      ao.uniforms.cameraFar.value = camera instanceof THREE.PerspectiveCamera ? camera.far : 500
-    }
     composer.render()
-  }, 1)
+  }, enabled ? 1 : 0)
   return null
 }
 
@@ -1045,7 +1024,7 @@ function RaceLoop({
     const race = raceRef.current
     if (!paused && !preview) {
       const c = controlsRef.current
-      const steer = (c.left ? -1 : 0) + (c.right ? 1 : 0)
+      const steer = steerFromSides(c.left, c.right)
       const throttle = c.throttle || c.boost || (compact && !c.brake) ? 1 : 0
       const frame = Math.min(dt, 0.25)
       const steps = Math.max(1, Math.ceil(frame / (1 / 60)))
@@ -1091,6 +1070,7 @@ export function RaceCanvas({
   paused,
   preview = false,
   controlsRef,
+  quality,
   onHud,
 }: {
   trackId: TrackId
@@ -1099,6 +1079,7 @@ export function RaceCanvas({
   paused: boolean
   preview?: boolean
   controlsRef: React.MutableRefObject<ControlState>
+  quality: QualityProfile
   onHud: (hud: RaceHud) => void
 }) {
   const compact =
@@ -1108,35 +1089,49 @@ export function RaceCanvas({
   useEffect(() => {
     raceRef.current = createRace(trackId, bikeId, 4)
   }, [trackId, bikeId, resetToken])
+  useEffect(() => {
+    beginLoadTask()
+    reportLoadProgress(0.28, 'Préparation du circuit')
+    let frames = 0
+    let raf = 0
+    const tick = () => {
+      frames += 1
+      if (frames < 8) raf = requestAnimationFrame(tick)
+      else endLoadTask('Premières images')
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [trackId, bikeId, quality.id])
 
   const racers = raceRef.current.racers
 
   return (
     <Canvas
-      shadows
-      dpr={[1, compact ? 1 : 1.25]}
+      shadows={quality.shadows}
+      dpr={[1, quality.dpr]}
       camera={{ fov: 58, near: 0.1, far: 640, position: [0, 9, -140] }}
-      gl={{ antialias: !compact, powerPreference: 'high-performance' }}
+      gl={{ antialias: quality.antialias, powerPreference: 'high-performance' }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping
         gl.toneMappingExposure = 1.08
         gl.outputColorSpace = THREE.SRGBColorSpace
-        gl.shadowMap.enabled = true
-        gl.shadowMap.type = THREE.PCFSoftShadowMap
+        gl.shadowMap.enabled = quality.shadows
+        gl.shadowMap.type = THREE.PCFShadowMap
+        reportLoadProgress(0.34, 'Moteur 3D')
       }}
     >
-      <Hdri />
+      <Hdri light={quality.id === 'basse'} />
       <hemisphereLight args={['#f4f8fd', '#8ea56a', 0.95]} />
-      <SunRig raceRef={raceRef} compact={compact} />
+      <SunRig raceRef={raceRef} shadows={quality.shadows} shadowMap={quality.shadowMap} />
       <fog attach="fog" args={['#d7e6f4', 170, 390]} />
-      <Terrain trackId={trackId} compact={compact} />
+      <Terrain trackId={trackId} segments={quality.terrainSeg} />
       <TrackRibbon trackId={trackId} />
-      <Barriers trackId={trackId} compact={compact} />
+      <Barriers trackId={trackId} compact={quality.id === 'basse'} />
       <StartGate trackId={trackId} />
-      <WetPatch trackId={trackId} compact={compact} />
-      <Scatter trackId={trackId} compact={compact} />
+      <WetPatch trackId={trackId} compact={quality.id !== 'haute'} />
+      <Scatter trackId={trackId} scale={quality.scatterScale} />
       {racers.map((racer) => (
-        <BikeActor key={`${resetToken}-${racer.id}`} raceRef={raceRef} index={racer.id} />
+        <BikeActor key={`${bikeId}-${racer.id}`} raceRef={raceRef} index={racer.id} />
       ))}
       <Dust raceRef={raceRef} />
       <mesh position={[48, 52, -24]} rotation={[0.55, 0.15, 0.35]}>
@@ -1156,7 +1151,7 @@ export function RaceCanvas({
         compact={compact}
         onHud={onHud}
       />
-      <RacePost raceRef={raceRef} compact={compact} />
+      <RacePost raceRef={raceRef} compact={compact} enabled={quality.post !== 'none'} dpr={quality.dpr} />
     </Canvas>
   )
 }

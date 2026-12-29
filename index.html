@@ -6,14 +6,30 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"
     />
-    <meta name="theme-color" content="#02060a" />
+    <meta name="theme-color" content="#eaf3fb" />
+    <style>
+      html, body { margin: 0; background: #eaf3fb; }
+      #boot {
+        position: fixed; inset: 0; display: grid; place-items: center;
+        background: #eaf3fb; color: #17324d; font-family: Outfit, "Avenir Next", sans-serif;
+        z-index: 20;
+      }
+      #boot strong { letter-spacing: 0.28em; font-size: 28px; }
+    </style>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="description" content="Sillage — arène néo-obsidienne de motos de lumière, 3 contre 3." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Sillage</title>
   </head>
   <body>
+    <div id="boot"><strong>SILLAGE</strong></div>
     <div id="root"></div>
+    <script>
+      const boot = document.getElementById('boot')
+      const root = document.getElementById('root')
+      const hide = () => { if (boot && root && root.childElementCount > 0) boot.remove() }
+      new MutationObserver(hide).observe(root, { childList: true })
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

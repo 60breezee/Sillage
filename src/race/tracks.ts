@@ -152,10 +152,80 @@ export interface TrackSample {
   dist: number
 }
 
+interface TrackIndex {
+  cell: number
+  minX: number
+  minZ: number
+  cols: number
+  rows: number
+  buckets: number[][]
+}
+
 export interface BuiltTrack {
   def: TrackDef
   samples: TrackSample[]
   length: number
+  index: TrackIndex
+}
+
+const INDEX_CELL = 24
+const INDEX_REACH = 2
+
+function buildIndex(samples: TrackSample[]): TrackIndex {
+  let minX = Infinity
+  let maxX = -Infinity
+  let minZ = Infinity
+  let maxZ = -Infinity
+  for (const sample of samples) {
+    minX = Math.min(minX, sample.x)
+    maxX = Math.max(maxX, sample.x)
+    minZ = Math.min(minZ, sample.z)
+    maxZ = Math.max(maxZ, sample.z)
+  }
+  const pad = 96
+  minX -= pad
+  minZ -= pad
+  maxX += pad
+  maxZ += pad
+  const cols = Math.max(1, Math.ceil((maxX - minX) / INDEX_CELL))
+  const rows = Math.max(1, Math.ceil((maxZ - minZ) / INDEX_CELL))
+  const buckets: number[][] = Array.from({ length: cols * rows }, () => [])
+  samples.forEach((sample, i) => {
+    const cx = Math.floor((sample.x - minX) / INDEX_CELL)
+    const cz = Math.floor((sample.z - minZ) / INDEX_CELL)
+    for (let dz = -INDEX_REACH; dz <= INDEX_REACH; dz += 1) {
+      for (let dx = -INDEX_REACH; dx <= INDEX_REACH; dx += 1) {
+        const x = cx + dx
+        const z = cz + dz
+        if (x < 0 || z < 0 || x >= cols || z >= rows) continue
+        buckets[z * cols + x].push(i)
+      }
+    }
+  })
+  return { cell: INDEX_CELL, minX, minZ, cols, rows, buckets }
+}
+
+function samplesNear(track: BuiltTrack, x: number, z: number, radius: number): number[] | null {
+  const { index } = track
+  const cx = Math.floor((x - index.minX) / index.cell)
+  const cz = Math.floor((z - index.minZ) / index.cell)
+  if (cx < -2 || cz < -2 || cx > index.cols + 1 || cz > index.rows + 1) return null
+  const reach = Math.max(1, Math.ceil(radius / index.cell))
+  const found: number[] = []
+  const seen = new Set<number>()
+  for (let dz = -reach; dz <= reach; dz += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
+      const ix = cx + dx
+      const iz = cz + dz
+      if (ix < 0 || iz < 0 || ix >= index.cols || iz >= index.rows) continue
+      for (const sampleIndex of index.buckets[iz * index.cols + ix]) {
+        if (seen.has(sampleIndex)) continue
+        seen.add(sampleIndex)
+        found.push(sampleIndex)
+      }
+    }
+  }
+  return found.length > 0 ? found : null
 }
 
 const cache = new Map<TrackId, BuiltTrack>()
@@ -202,7 +272,7 @@ export function buildTrack(id: TrackId): BuiltTrack {
     const b = samples[(i + 3) % count]
     samples[i].curvature = a.tx * b.tz - a.tz * b.tx
   }
-  const built = { def, samples, length }
+  const built = { def, samples, length, index: buildIndex(samples) }
   cache.set(id, built)
   return built
 }
@@ -210,13 +280,19 @@ export function buildTrack(id: TrackId): BuiltTrack {
 export function nearestSample(track: BuiltTrack, x: number, z: number): { index: number; lateral: number; sample: TrackSample } {
   let best = 0
   let bestD = Infinity
-  for (let i = 0; i < track.samples.length; i += 1) {
+  const nearby = samplesNear(track, x, z, 36)
+  const consider = (i: number) => {
     const s = track.samples[i]
     const d = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z)
     if (d < bestD) {
       bestD = d
       best = i
     }
+  }
+  if (nearby) {
+    for (const i of nearby) consider(i)
+  } else {
+    for (let i = 0; i < track.samples.length; i += 1) consider(i)
   }
   const sample = track.samples[best]
   const lateral = (x - sample.x) * -sample.tz + (z - sample.z) * sample.tx
@@ -269,7 +345,8 @@ export function terrainHeight(track: BuiltTrack, x: number, z: number): number {
   let blended = 0
   let anchorW = 0
   let anchorH = 0
-  for (const sample of track.samples) {
+  const nearby = samplesNear(track, x, z, anchorRadius)
+  const visit = (sample: TrackSample) => {
     const dx = x - sample.x
     const dz = z - sample.z
     const d = Math.hypot(dx, dz)
@@ -289,6 +366,14 @@ export function terrainHeight(track: BuiltTrack, x: number, z: number): number {
       weight += w
       blended += roadHeightAt(sample, lateral, half) * w
     }
+  }
+  if (nearby) {
+    for (const i of nearby) visit(track.samples[i])
+  } else {
+    for (const sample of track.samples) visit(sample)
+  }
+  if (nearby && anchorW === 0) {
+    for (const sample of track.samples) visit(sample)
   }
   const anchor = anchorW > 0 ? anchorH / anchorW : best.y
   const backdrop = Math.max(0, bestD - shoulder) * 0.018 * track.def.hill

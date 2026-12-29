@@ -16,6 +16,7 @@ import {
   INVULN_DURATION,
   LIGHTNING_ENERGY,
   MATCH_COUNTDOWN,
+  LIBRE_DURATION,
   MATCH_DURATION,
   MAX_PICKUPS,
   PICKUP_INTERVAL,
@@ -102,7 +103,7 @@ export function createMatch(config: MatchConfig = {}): MatchState {
   const state: MatchState = {
     tick: 0,
     time: 0,
-    remaining: libre ? 0 : MATCH_DURATION,
+    remaining: libre ? LIBRE_DURATION : MATCH_DURATION,
     scoreBleu: 0,
     scoreRouge: 0,
     bikes: ids.map((id) => makeBike(id, playMode)),
@@ -259,7 +260,15 @@ function respawnBike(bike: Bike): void {
 }
 
 function resolveWinner(state: MatchState): void {
-  if (state.ended || state.playMode === 'libre') return
+  if (state.ended) return
+  if (state.playMode === 'libre') {
+    if (state.remaining <= 0) {
+      state.ended = true
+      state.winner = 'nul'
+      state.events.push({ type: 'fin', winner: 'nul' })
+    }
+    return
+  }
   let winner: Winner | null = null
   if (state.scoreBleu >= WIN_SCORE || state.scoreRouge >= WIN_SCORE) {
     if (state.scoreBleu === state.scoreRouge) winner = 'nul'
@@ -381,7 +390,8 @@ export function stepMatch(state: MatchState, playerInput: BikeInput, dt = FIXED_
     return
   }
   state.time += dt
-  state.remaining = state.playMode === 'libre' ? state.time : Math.max(0, MATCH_DURATION - state.time)
+  const limit = state.playMode === 'libre' ? LIBRE_DURATION : MATCH_DURATION
+  state.remaining = Math.max(0, limit - state.time)
 
   if (state.time >= state.nextPickupAt) {
     spawnPickup(state)

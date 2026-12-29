@@ -7,12 +7,10 @@ export function RaceHud({
   hud,
   trackId,
   paused,
-  onPause,
 }: {
   hud: RaceHudState
   trackId: TrackId
   paused: boolean
-  onPause: () => void
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -67,10 +65,6 @@ export function RaceHud({
         <span>{Math.round(hud.speed)} km/h</span>
       </div>
       <canvas ref={canvasRef} className="minimap" width={148} height={112} aria-label="Carte du circuit" />
-      <button type="button" className="pause-btn" onClick={onPause} aria-label={paused ? 'Reprendre' : 'Pause'}>
-        <span />
-        <span />
-      </button>
       {countdown ? <div className="countdown-banner">{countdown}</div> : null}
       {paused ? <div className="pause-banner">Pause</div> : null}
     </div>
