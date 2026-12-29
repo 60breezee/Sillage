@@ -408,7 +408,31 @@ export function stepRace(state: RaceState, input: RaceInput, dt: number): void {
     const command = racer.player ? input : botInput(state, racer)
     stepRacer(state, racer, command, dt)
   }
-  if (state.racers[0].finished) state.ended = true
+  if (state.racers.every((racer) => racer.finished)) state.ended = true
+}
+
+export interface RaceResultRow {
+  name: string
+  player: boolean
+  finished: boolean
+  time: number
+  gap: number
+}
+
+export function raceResults(state: RaceState): RaceResultRow[] {
+  const order = raceOrder(state)
+  const leader = order[0]
+  const leaderTime = leader?.finished ? leader.finishTime : state.time
+  return order.map((racer) => {
+    const time = racer.finished ? racer.finishTime : state.time
+    return {
+      name: racer.name,
+      player: racer.player,
+      finished: racer.finished,
+      time,
+      gap: Math.max(0, time - leaderTime),
+    }
+  })
 }
 
 export function raceOrder(state: RaceState): Racer[] {

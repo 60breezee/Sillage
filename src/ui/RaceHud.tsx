@@ -57,12 +57,12 @@ export function RaceHud({
   const countdown = hud.countdown > 0.05 ? String(Math.ceil(hud.countdown)) : null
 
   return (
-    <div className="hud">
+    <div className={`hud ${hud.nitroTier === 2 ? 'nitro-perfect' : hud.nitroTier === 1 ? 'nitro-on' : ''}`}>
       <div className="race-board" data-hud="race">
-        <strong>{hud.place}/{hud.total}</strong>
+        <strong>{hud.place}<small>/{hud.total}</small></strong>
         <span>Tour {Math.max(1, hud.lap)}/{hud.laps}</span>
         <span>{formatRaceTime(hud.time)}</span>
-        <span>{Math.round(hud.speed)} km/h</span>
+        <b className="speed-readout">{Math.round(hud.speed)}<small> km/h</small></b>
       </div>
       <canvas ref={canvasRef} className="minimap" width={148} height={112} aria-label="Carte du circuit" />
       <div className={`nitro-gauge ${hud.nitroTier === 2 ? 'perfect' : hud.nitroTier === 1 ? 'on' : ''}`} data-hud="nitro">
@@ -72,7 +72,8 @@ export function RaceHud({
       </div>
       {hud.drifting ? <div className="race-toast">DRIFT</div> : null}
       {hud.toast ? <div className="race-toast" data-hud="toast">{hud.toast}</div> : null}
-      {hud.nitroTier > 0 || hud.speed > 70 ? <div className="speed-lines" aria-hidden="true" /> : null}
+      {hud.nitroTier > 0 || hud.speed > 70 ? <div className={`speed-lines ${hud.nitroTier === 2 ? 'perfect' : ''}`} aria-hidden="true" /> : null}
+      {hud.nitroTier === 2 ? <div className="nitro-flash" aria-hidden="true" /> : null}
       {countdown ? <div className="countdown-banner">{countdown}</div> : null}
       {paused ? <div className="pause-banner">Pause</div> : null}
     </div>
@@ -118,9 +119,10 @@ export function RacePodium({
           ))}
         </p>
         <ol className="podium-list">
-          {hud.order.map((rider, index) => (
+          {hud.order.map((rider) => (
             <li key={rider.name} className={rider.player ? 'me' : ''}>
-              {index + 1}. {rider.name} · {formatRaceTime(rider.time)}
+              <span>{rider.name}</span>
+              <span>{rider.finished ? formatRaceTime(rider.time) : `+${rider.gap.toFixed(2)} s`}</span>
             </li>
           ))}
         </ol>

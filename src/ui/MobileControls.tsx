@@ -86,10 +86,10 @@ export function MobileControls({
       onPointerCancel={onSteerUp}
     >
       <div className="touch-zone left" data-touch-zone="left" aria-hidden="true">
-        <span>Gauche</span>
+        <span>‹ Gauche</span>
       </div>
       <div className="touch-zone right" data-touch-zone="right" aria-hidden="true">
-        <span>Droite</span>
+        <span>Droite ›</span>
       </div>
       {hint ? <div className="steer-hint">Moitié gauche : virer à gauche. Moitié droite : virer à droite.</div> : null}
       <div className="mobile-abilities">

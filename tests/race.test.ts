@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { botInput, createRace, raceOrder, stepRace } from '../src/race/sim'
+import { botInput, createRace, raceOrder, raceResults, stepRace } from '../src/race/sim'
 import { buildTrack, nearestSample, terrainHeight } from '../src/race/tracks'
 
 describe('circuits', () => {
@@ -76,6 +76,33 @@ describe('course', () => {
     expect(cretes.laps).toBe(2)
     expect(canyon.laps).toBe(4)
     expect(buildTrack('solaire').def.width).toBeGreaterThan(buildTrack('cretes').def.width + 2)
+  })
+
+  it('enregistre un temps d’arrivée distinct pour chaque pilote', () => {
+    const race = createRace('cretes', 'sport', 3)
+    race.countdown = 0
+    const player = race.racers[0]
+    player.lap = race.laps
+    player.armed = true
+    player.crossedStart = true
+    player.trackDist = 2
+    player.progress = (race.laps - 1) * 10
+    // Force the finish condition used by the simulation.
+    player.lap = race.laps + 1
+    player.finished = true
+    player.finishTime = 41.2
+    race.time = 44.6
+    race.racers[1].finished = true
+    race.racers[1].finishTime = 43.05
+    race.racers[2].finished = false
+    race.racers[3].finished = true
+    race.racers[3].finishTime = 46.4
+    const rows = raceResults(race)
+    const times = rows.filter((row) => row.finished).map((row) => row.time)
+    expect(new Set(times).size).toBe(times.length)
+    expect(rows[0].time).toBeLessThan(rows[1].time)
+    expect(rows.find((row) => !row.finished)?.gap).toBeGreaterThan(0)
+    expect(race.ended).toBe(false)
   })
 
   it('laisse une ligne droite au gaz sans quitter la piste', () => {

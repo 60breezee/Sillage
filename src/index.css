@@ -237,22 +237,31 @@ canvas.minimap {
 
 .touch-zone {
   position: absolute;
-  top: 18%;
-  bottom: 22%;
-  width: 42%;
+  top: auto;
+  bottom: calc(18px + var(--safe-bottom));
+  width: auto;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding-bottom: 18px;
+  padding: 0;
   pointer-events: none;
-  color: rgba(23, 50, 77, 0.42);
-  font-size: 12px;
-  letter-spacing: 0.16em;
+  color: #17324d;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-.touch-zone.left { left: 0; }
-.touch-zone.right { right: 0; }
+.touch-zone span {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(23, 50, 77, 0.18);
+  border-radius: 999px;
+  padding: 8px 12px;
+  box-shadow: 0 6px 16px rgba(28, 48, 72, 0.12);
+}
+
+.touch-zone.left { left: calc(12px + var(--safe-left)); bottom: calc(78px + var(--safe-bottom)); }
+.touch-zone.right { right: calc(12px + var(--safe-right)); bottom: calc(196px + var(--safe-bottom)); }
 
 .welcome-hero h1 {
   margin: 0;
@@ -352,6 +361,10 @@ canvas.minimap {
   padding-bottom: 2px;
 }
 
+.race-board b.speed-readout { font-size: 22px; letter-spacing: 0.02em; }
+.race-board b.speed-readout small { font-size: 11px; color: #5c6b78; font-weight: 600; }
+.speed-lines.perfect { filter: hue-rotate(55deg) saturate(1.4); }
+
 .race-board {
   position: absolute;
   top: calc(16px + var(--safe-top));
@@ -374,10 +387,30 @@ canvas.minimap {
 .podium-list li.me { font-weight: 700; }
 
 .podium-list {
+  list-style: none;
   text-align: left;
-  padding-left: 18px;
+  padding: 0;
+  margin: 0;
   color: #314152;
 }
+
+.podium-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid #e6edf3;
+  counter-increment: place;
+}
+
+.podium-list li::before {
+  content: counter(place);
+  width: 1.4em;
+  color: #5c6b78;
+  font-weight: 700;
+}
+
+.podium-list { counter-reset: place; }
 
 .clock {
   color: #1c2430;
@@ -607,15 +640,43 @@ canvas.minimap {
   letter-spacing: 0.08em;
 }
 
+.hud.nitro-on .race-board { box-shadow: 0 0 0 2px rgba(20, 108, 255, 0.45), 0 8px 24px rgba(28, 48, 72, 0.12); }
+.hud.nitro-perfect .race-board { box-shadow: 0 0 0 2px rgba(140, 92, 255, 0.7), 0 8px 24px rgba(28, 48, 72, 0.12); }
+.nitro-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 60%, rgba(190, 170, 255, 0.28), transparent 55%);
+}
+
 .speed-lines {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  opacity: 0.95;
   background:
-    linear-gradient(90deg, transparent 0 8%, rgba(255,255,255,0.28) 8.2%, transparent 8.6%),
-    linear-gradient(90deg, transparent 0 91%, rgba(255,255,255,0.28) 91.2%, transparent 91.6%);
-  animation: rush 0.28s linear infinite;
+    linear-gradient(90deg, rgba(190, 235, 255, 0.0) 0 7%, transparent 16%),
+    linear-gradient(270deg, rgba(190, 235, 255, 0.0) 0 7%, transparent 16%);
+  mask-image: linear-gradient(90deg, #000 0 14%, transparent 22%, transparent 78%, #000 86% 100%);
+  animation: rush 0.16s linear infinite;
 }
+
+.speed-lines::before,
+.speed-lines::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  width: 14%;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0 18px,
+    rgba(255, 255, 255, 0.72) 18px 20px,
+    transparent 20px 42px
+  );
+}
+.speed-lines::before { left: 0; }
+.speed-lines::after { right: 0; }
 
 @keyframes rush {
   from { transform: translateY(0); }
@@ -664,13 +725,13 @@ canvas.minimap {
 
   .mobile-abilities {
     position: absolute;
-    right: calc(12px + var(--safe-right));
-    bottom: calc(12px + var(--safe-bottom));
-    display: flex;
-    flex-wrap: wrap;
-    width: 176px;
-    justify-content: flex-end;
-    gap: 8px;
+    right: calc(10px + var(--safe-right));
+    bottom: calc(10px + var(--safe-bottom));
+    display: grid;
+    grid-template-columns: 54px 54px;
+    width: 116px;
+    justify-content: end;
+    gap: 6px;
     pointer-events: auto;
   }
 
@@ -682,16 +743,18 @@ canvas.minimap {
   }
 
   .touch-btn.small {
-    width: 78px;
-    height: 40px;
+    width: 54px;
+    height: 44px;
     font-size: 11px;
+    font-weight: 700;
   }
 
   .touch-btn.boost {
     position: relative;
     overflow: hidden;
-    width: 164px;
-    height: 48px;
+    grid-column: 1 / -1;
+    width: 114px;
+    height: 46px;
     font-size: 15px;
     font-weight: 700;
     letter-spacing: 0.08em;

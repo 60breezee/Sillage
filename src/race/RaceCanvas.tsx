@@ -13,7 +13,7 @@ import { Reflector } from 'three/addons/objects/Reflector.js'
 import { steerFromSides, type ControlState } from '../input/controls'
 import { audioEngine } from '../audio/AudioEngine'
 import { fbm, hash2 } from './noise'
-import { createRace, raceOrder, stepRace, type RaceState } from './sim'
+import { createRace, raceOrder, raceResults, stepRace, type RaceState } from './sim'
 import {
   BIKE_CHOICES,
   buildTrack,
@@ -33,7 +33,8 @@ export interface RaceHud {
   speed: number
   countdown: number
   ended: boolean
-  order: Array<{ name: string; time: number; player: boolean }>
+  order: Array<{ name: string; time: number; gap: number; finished: boolean; player: boolean }>
+  playerFinished: boolean
   map: Array<{ x: number; z: number; player: boolean }>
   heading: number
   nitro: number
@@ -215,22 +216,32 @@ function Terrain({ trackId, segments }: { trackId: TrackId; segments: number }) 
     geo.rotateX(-Math.PI / 2)
     const pos = geo.attributes.position
     const colors = new Float32Array(pos.count * 3)
+    const masks = new Float32Array(pos.count)
     for (let i = 0; i < pos.count; i += 1) {
       const x = pos.getX(i)
       const z = pos.getZ(i)
       const ground = terrainHeight(track, x, z)
       const near = nearestSample(track, x, z)
-      const underRoad = Math.hypot(x - near.sample.x, z - near.sample.z) < track.def.width * 0.5 + 0.35
-      pos.setY(i, underRoad ? ground - 0.22 : ground)
+      const roadDist = Math.hypot(x - near.sample.x, z - near.sample.z)
+      const half = track.def.width * 0.5
+      const underRoad = roadDist < half + 2.2
+      pos.setY(i, underRoad ? Math.min(ground, near.sample.y) - 0.28 : ground)
+      masks[i] = Math.abs(near.lateral) < half + 0.08 ? 1 : 0
       const n = fbm(x * 0.028, z * 0.028, 5)
       const dry = fbm(x * 0.06 + 3, z * 0.06, 3)
       const rise = Math.max(0, ground - near.sample.y)
-      const shade = Math.min(0.22, rise * 0.012)
-      colors[i * 3] = 0.74 + n * 0.08 + dry * 0.04 - shade * 0.35
-      colors[i * 3 + 1] = 0.88 + n * 0.06 - shade
-      colors[i * 3 + 2] = 0.58 + n * 0.05 - shade * 0.45
+      const shade = Math.min(0.28, rise * 0.014)
+      const palette = track.def.scenery === 'rock'
+        ? [0.62, 0.5, 0.36]
+        : track.def.scenery === 'pine'
+          ? [0.42, 0.52, 0.4]
+          : [0.55, 0.66, 0.38]
+      colors[i * 3] = palette[0] + n * 0.08 + dry * 0.05 - shade * 0.4
+      colors[i * 3 + 1] = palette[1] + n * 0.07 - shade
+      colors[i * 3 + 2] = palette[2] + n * 0.04 - shade * 0.35
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    geo.setAttribute('roadMask', new THREE.BufferAttribute(masks, 1))
     geo.computeVertexNormals()
     endLoadTask('Relief du circuit')
     return geo
@@ -258,14 +269,16 @@ function Terrain({ trackId, segments }: { trackId: TrackId; segments: number }) 
       shader.uniforms.rockRough = { value: rockRough }
       shader.uniforms.rockiness = { value: track.def.rockiness }
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vGroundUp;')
+        .replace('#include <common>', '#include <common>\nvarying float vGroundUp;\nvarying float vRoadMask;\nattribute float roadMask;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadMask = roadMask;')
         .replace(
           '#include <beginnormal_vertex>',
           `#include <beginnormal_vertex>
            vGroundUp = normalize(mat3(modelMatrix) * objectNormal).y;`,
         )
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vGroundUp;\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D rockRough;\nuniform float rockiness;')
+        .replace('#include <common>', '#include <common>\nvarying float vGroundUp;\nvarying float vRoadMask;\nuniform sampler2D rockMap;\nuniform sampler2D rockNor;\nuniform sampler2D rockRough;\nuniform float rockiness;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vRoadMask > 0.42) discard;')
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
@@ -308,20 +321,33 @@ function TrackRibbon({ trackId }: { trackId: TrackId }) {
     const uvs: number[] = []
     const indices: number[] = []
     const n = track.samples.length
-    for (let i = 0; i <= n; i += 1) {
-      const s = track.samples[i % n]
-      const nx = -s.tz
-      const nz = s.tx
-      const bank = Math.sin(s.bank)
+    const steps = n * 3
+    for (let i = 0; i <= steps; i += 1) {
+      const u = (i % steps) / steps
+      const f = u * n
+      const i0 = Math.floor(f) % n
+      const i1 = (i0 + 1) % n
+      const t = f - Math.floor(f)
+      const a = track.samples[i0]
+      const b = track.samples[i1]
+      const x = a.x + (b.x - a.x) * t
+      const z = a.z + (b.z - a.z) * t
+      const y = a.y + (b.y - a.y) * t
+      let tx = a.tx + (b.tx - a.tx) * t
+      let tz = a.tz + (b.tz - a.tz) * t
+      const flat = Math.hypot(tx, tz) || 1
+      tx /= flat
+      tz /= flat
+      const nx = -tz
+      const nz = tx
+      const bank = Math.sin(a.bank + (b.bank - a.bank) * t)
+      const dist = a.dist + (i1 === 0 ? track.length - a.dist : b.dist - a.dist) * t
       for (const side of [-1, 1]) {
-        const x = s.x + nx * half * side
-        const z = s.z + nz * half * side
-        const y = s.y + half * side * bank + 0.05
-        positions.push(x, y, z)
-        uvs.push(side < 0 ? 0 : 1, s.dist / 6)
+        positions.push(x + nx * half * side, y + half * side * bank + 0.08, z + nz * half * side)
+        uvs.push(side < 0 ? 0 : 1, dist / 6)
       }
     }
-    for (let i = 0; i < n; i += 1) {
+    for (let i = 0; i < steps; i += 1) {
       const a = i * 2
       indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
     }
@@ -343,6 +369,9 @@ function TrackRibbon({ trackId }: { trackId: TrackId }) {
         aoMap: loadTexture('/assets/env/textures/asphalt_ao.jpg', 1, false),
         roughness: 0.88,
         metalness: 0.03,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
       }),
     [],
   )
@@ -384,8 +413,56 @@ function TrackRibbon({ trackId }: { trackId: TrackId }) {
     return geo
   }, [track])
 
+  const shoulder = useMemo(() => {
+    const positions: number[] = []
+    const indices: number[] = []
+    const n = track.samples.length
+    const steps = n * 3
+    const inner = track.def.width * 0.5 - 0.04
+    const outer = track.def.width * 0.5 + 1.55
+    for (let i = 0; i <= steps; i += 1) {
+      const u = (i % steps) / steps
+      const f = u * n
+      const i0 = Math.floor(f) % n
+      const i1 = (i0 + 1) % n
+      const t = f - Math.floor(f)
+      const a = track.samples[i0]
+      const b = track.samples[i1]
+      const x = a.x + (b.x - a.x) * t
+      const z = a.z + (b.z - a.z) * t
+      const y = a.y + (b.y - a.y) * t
+      let tx = a.tx + (b.tx - a.tx) * t
+      let tz = a.tz + (b.tz - a.tz) * t
+      const flat = Math.hypot(tx, tz) || 1
+      tx /= flat
+      tz /= flat
+      const nx = -tz
+      const nz = tx
+      for (const side of [-1, 1]) {
+        positions.push(x + nx * inner * side, y + 0.03, z + nz * inner * side)
+        positions.push(x + nx * outer * side, y - 0.02, z + nz * outer * side)
+      }
+    }
+    for (let i = 0; i < steps; i += 1) {
+      const a = i * 4
+      indices.push(a, a + 4, a + 1, a + 1, a + 4, a + 5)
+      indices.push(a + 2, a + 3, a + 6, a + 3, a + 7, a + 6)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    return geo
+  }, [track])
+
   return (
     <group>
+      <mesh geometry={shoulder} receiveShadow>
+        <meshStandardMaterial
+          color={track.def.scenery === 'rock' ? '#c4a078' : track.def.scenery === 'pine' ? '#8d9aa3' : '#cfc6b4'}
+          roughness={0.92}
+        />
+      </mesh>
       <mesh geometry={geometry} material={material} receiveShadow />
       <mesh geometry={curb} receiveShadow>
         <meshStandardMaterial
@@ -454,35 +531,99 @@ function Barriers({ trackId, compact }: { trackId: TrackId; compact: boolean }) 
   return <primitive object={group} />
 }
 
+function startGridTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 256
+  canvas.height = 128
+  const ctx = canvas.getContext('2d')
+  if (ctx) {
+    const cols = 6
+    const rows = 3
+    for (let y = 0; y < rows; y += 1) {
+      for (let x = 0; x < cols; x += 1) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#f7f4ee' : '#2a3140'
+        ctx.fillRect((x * canvas.width) / cols, (y * canvas.height) / rows, canvas.width / cols + 1, canvas.height / rows + 1)
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.needsUpdate = true
+  return texture
+}
+
 function StartGate({ trackId }: { trackId: TrackId }) {
   const track = buildTrack(trackId)
   const s = track.samples[0]
   const yaw = Math.atan2(s.tx, s.tz)
   return (
     <group position={[s.x, s.y, s.z]} rotation={[0, yaw, 0]}>
-      <mesh position={[-5.4, 2.5, 0]} castShadow>
+      <mesh position={[-(track.def.width * 0.5 + 0.3), 2.5, 0]} castShadow>
         <boxGeometry args={[0.38, 5, 0.38]} />
         <meshStandardMaterial color="#f7f4ee" roughness={0.5} />
       </mesh>
-      <mesh position={[5.4, 2.5, 0]} castShadow>
+      <mesh position={[track.def.width * 0.5 + 0.3, 2.5, 0]} castShadow>
         <boxGeometry args={[0.38, 5, 0.38]} />
         <meshStandardMaterial color="#f7f4ee" roughness={0.5} />
       </mesh>
       <mesh position={[0, 4.85, 0]} castShadow>
-        <boxGeometry args={[11.2, 0.42, 0.42]} />
+        <boxGeometry args={[track.def.width + 0.6, 0.42, 0.42]} />
         <meshStandardMaterial color="#146cff" roughness={0.35} metalness={0.15} />
       </mesh>
       <mesh position={[0, 0.09, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[track.def.width * 0.92, 0.7]} />
         <meshStandardMaterial color="#f4f7fb" roughness={0.28} metalness={0.12} />
       </mesh>
-      {[-1.7, 1.7].map((side) => (
-        <mesh key={side} position={[side, 0.08, -8.2]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[2.4, 3.4]} />
-          <meshStandardMaterial color="#f7f4ee" roughness={0.46} />
-        </mesh>
-      ))}
     </group>
+  )
+}
+
+function StartMark({ trackId }: { trackId: TrackId }) {
+  const grid = useMemo(() => startGridTexture(), [])
+  return (
+    <>
+      <StartGate trackId={trackId} />
+      <StartGrid trackId={trackId} texture={grid} />
+    </>
+  )
+}
+
+function StartGrid({ trackId, texture }: { trackId: TrackId; texture: THREE.CanvasTexture }) {
+  const track = useMemo(() => buildTrack(trackId), [trackId])
+  const geometry = useMemo(() => {
+    const half = track.def.width * 0.42
+    const positions: number[] = []
+    const uvs: number[] = []
+    const indices: number[] = []
+    const steps = 16
+    for (let i = 0; i <= steps; i += 1) {
+      const dist = track.length - 7.2 + (i / steps) * 5.4
+      let sample = track.samples[0]
+      for (const candidate of track.samples) {
+        if (candidate.dist <= dist) sample = candidate
+      }
+      const nx = -sample.tz
+      const nz = sample.tx
+      positions.push(sample.x + nx * half, sample.y + 0.12, sample.z + nz * half)
+      positions.push(sample.x - nx * half, sample.y + 0.12, sample.z - nz * half)
+      const v = i / steps
+      uvs.push(0, v, 1, v)
+    }
+    for (let i = 0; i < steps; i += 1) {
+      const a = i * 2
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    geo.setIndex(indices)
+    geo.computeVertexNormals()
+    return geo
+  }, [track])
+  return (
+    <mesh geometry={geometry} receiveShadow>
+      <meshStandardMaterial map={texture} roughness={0.62} metalness={0.04} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-3} />
+    </mesh>
   )
 }
 
@@ -520,7 +661,7 @@ function Scatter({ trackId, scale }: { trackId: TrackId; scale: number }) {
   const [group, setGroup] = useState<THREE.Group | null>(null)
   useEffect(() => {
     let live = true
-    beginLoadTask()
+    const blocking = false
     const tree = track.def.scenery === 'pine' ? '/assets/env/models/tree-pine.glb' : '/assets/env/models/tree-jacaranda.glb'
     const files = track.def.scenery === 'rock'
       ? [
@@ -599,13 +740,90 @@ function Scatter({ trackId, scale }: { trackId: TrackId; scale: number }) {
         })
       })
       setGroup(root)
-      endLoadTask('Décor du circuit')
-    }).catch(() => endLoadTask('Décor indisponible'))
+      if (blocking) endLoadTask('Décor du circuit')
+    }).catch(() => {
+      if (blocking) endLoadTask('Décor indisponible')
+    })
     return () => {
       live = false
     }
   }, [track, scale])
   return group ? <primitive object={group} /> : null
+}
+
+const bikePaint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.22 })
+
+function bakeBikePaint(root: THREE.Object3D): void {
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return
+    const material = Array.isArray(child.material) ? child.material[0] : child.material
+    const color = (material as THREE.MeshStandardMaterial).color ?? new THREE.Color('#888888')
+    const count = child.geometry.getAttribute('position').count
+    const colors = new Float32Array(count * 3)
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = color.r
+      colors[i * 3 + 1] = color.g
+      colors[i * 3 + 2] = color.b
+    }
+    child.geometry = child.geometry.clone()
+    child.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    child.material = bikePaint
+  })
+}
+
+function mergeStaticMeshes(root: THREE.Object3D, skipAnimated = true): void {
+  const keep = new Set(['Wheel_Front', 'Wheel_Rear', 'Fork'])
+  const buckets = new Map<string, THREE.Mesh[]>()
+  root.updateMatrixWorld(true)
+  root.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return
+    if (skipAnimated) {
+      let node: THREE.Object3D | null = child
+      while (node && node !== root) {
+        if (keep.has(node.name)) return
+        node = node.parent
+      }
+    }
+    const material = Array.isArray(child.material) ? child.material[0] : child.material
+    const key = material.uuid
+    const list = buckets.get(key) ?? []
+    list.push(child)
+    buckets.set(key, list)
+  })
+  for (const meshes of buckets.values()) {
+    if (meshes.length < 2) continue
+    const positions: number[] = []
+    const normals: number[] = []
+    const uvs: number[] = []
+    const colors: number[] = []
+    for (const mesh of meshes) {
+      const geo = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
+      const local = new THREE.Matrix4().copy(root.matrixWorld).invert().multiply(mesh.matrixWorld)
+      geo.applyMatrix4(local)
+      const pos = geo.getAttribute('position')
+      const nor = geo.getAttribute('normal')
+      const uv = geo.getAttribute('uv')
+      const col = geo.getAttribute('color')
+      for (let i = 0; i < pos.count; i += 1) {
+        positions.push(pos.getX(i), pos.getY(i), pos.getZ(i))
+        if (nor) normals.push(nor.getX(i), nor.getY(i), nor.getZ(i))
+        if (uv) uvs.push(uv.getX(i), uv.getY(i))
+        if (col) colors.push(col.getX(i), col.getY(i), col.getZ(i))
+      }
+      geo.dispose()
+      mesh.parent?.remove(mesh)
+    }
+    const merged = new THREE.BufferGeometry()
+    merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+    if (normals.length) merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
+    if (uvs.length) merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    if (colors.length) merged.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+    const material = Array.isArray(meshes[0].material) ? meshes[0].material[0] : meshes[0].material
+    const combined = new THREE.Mesh(merged, material)
+    combined.castShadow = true
+    combined.receiveShadow = true
+    root.add(combined)
+  }
 }
 
 function BikeActor({
@@ -632,7 +850,9 @@ function BikeActor({
     const file = BIKE_CHOICES.find((bike) => bike.id === bikeId)?.file
     if (!file) return
     let live = true
-    beginLoadTask()
+    const playerBike = Boolean(raceRef.current.racers[index]?.player)
+    const blocking = playerBike && !window.__SILLAGE_READY__
+    if (blocking) beginLoadTask()
     loadGltf(file).then((gltf) => {
       if (!live) return
       const root = gltf.scene.clone(true)
@@ -640,7 +860,7 @@ function BikeActor({
       root.position.y -= box.min.y
       root.traverse((child) => {
         if (!(child instanceof THREE.Mesh)) return
-        child.castShadow = true
+        child.castShadow = Boolean(raceRef.current.racers[index]?.player)
         child.receiveShadow = true
         const tris = child.geometry.index ? child.geometry.index.count / 3 : child.geometry.attributes.position.count / 3
         child.userData.lodHide = tris < 180
@@ -668,9 +888,17 @@ function BikeActor({
         rearBase: rear?.quaternion.clone(),
         forkBase: fork?.quaternion.clone(),
       }
+      if (!raceRef.current.racers[index]?.player) bakeBikePaint(root)
+      mergeStaticMeshes(root)
+      for (const name of ['Wheel_Front', 'Wheel_Rear', 'Fork']) {
+        const node = root.getObjectByName(name)
+        if (node) mergeStaticMeshes(node, false)
+      }
       setModel(root)
-      endLoadTask('Motos')
-    }).catch(() => endLoadTask('Moto indisponible'))
+      if (blocking) endLoadTask('Motos')
+    }).catch(() => {
+      if (blocking) endLoadTask('Moto indisponible')
+    })
     return () => {
       live = false
     }
@@ -715,6 +943,74 @@ function BikeActor({
       </mesh>
     </group>
   )
+}
+
+function NitroFx({ raceRef }: { raceRef: React.MutableRefObject<RaceState> }) {
+  const flame = useRef<THREE.Mesh>(null)
+  const trail = useRef<THREE.Mesh>(null)
+  useFrame(({ clock }) => {
+    const player = raceRef.current.racers[0]
+    if (!player || !flame.current || !trail.current) return
+    const on = player.nitroTier > 0
+    flame.current.visible = on
+    trail.current.visible = on
+    if (!on) return
+    const back = 1.7
+    const perfect = player.nitroTier === 2
+    const hx = Math.sin(player.heading)
+    const hz = Math.cos(player.heading)
+    flame.current.position.set(player.x - hx * back, player.y + 0.48, player.z - hz * back)
+    flame.current.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-hx, 0.05, -hz).normalize())
+    const pulse = 0.9 + Math.sin(clock.elapsedTime * 32) * 0.16
+    flame.current.scale.set(perfect ? 1.25 : 0.9, pulse * (perfect ? 2.2 : 1.5), perfect ? 1.25 : 0.9)
+    const mat = flame.current.material as THREE.MeshBasicMaterial
+    mat.color.set(perfect ? '#d7c4ff' : '#7af0ff')
+    const trailLen = perfect ? 6.4 : 4.2
+    trail.current.position.set(player.x - hx * (back + trailLen * 0.45), player.y + 0.42, player.z - hz * (back + trailLen * 0.45))
+    trail.current.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-hx, 0, -hz))
+    trail.current.scale.set(perfect ? 0.42 : 0.28, trailLen, perfect ? 0.42 : 0.28)
+    const trailMat = trail.current.material as THREE.MeshBasicMaterial
+    trailMat.color.set(perfect ? '#b9a0ff' : '#67e7ff')
+  })
+  return (
+    <group>
+      <mesh ref={flame} visible={false}>
+        <coneGeometry args={[0.28, 1.8, 8]} />
+        <meshBasicMaterial color="#7af0ff" transparent opacity={0.92} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh ref={trail} visible={false}>
+        <cylinderGeometry args={[0.5, 0.08, 1, 8, 1, true]} />
+        <meshBasicMaterial color="#67e7ff" transparent opacity={0.55} toneMapped={false} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  )
+}
+
+function Roadside({ trackId, scale }: { trackId: TrackId; scale: number }) {
+  const track = useMemo(() => buildTrack(trackId), [trackId])
+  const mesh = useMemo(() => {
+    const count = Math.round(track.samples.length * 0.28 * scale)
+    const geo = new THREE.BoxGeometry(0.16, 1.15, 0.16)
+    const mat = new THREE.MeshStandardMaterial({
+      color: track.def.scenery === 'rock' ? '#c9844a' : track.def.scenery === 'pine' ? '#d9e2ea' : '#f2f5f7',
+      roughness: 0.46,
+    })
+    const inst = new THREE.InstancedMesh(geo, mat, count)
+    const dummy = new THREE.Object3D()
+    const half = track.def.width * 0.5 + 1.7
+    for (let i = 0; i < count; i += 1) {
+      const sample = track.samples[Math.floor((i / count) * track.samples.length) % track.samples.length]
+      const side = i % 2 === 0 ? 1 : -1
+      dummy.position.set(sample.x + -sample.tz * side * half, sample.y + 0.55, sample.z + sample.tx * side * half)
+      dummy.rotation.set(0, Math.atan2(sample.tx, sample.tz), 0)
+      dummy.updateMatrix()
+      inst.setMatrixAt(i, dummy.matrix)
+    }
+    inst.instanceMatrix.needsUpdate = true
+    inst.frustumCulled = false
+    return inst
+  }, [track, scale])
+  return <primitive object={mesh} />
 }
 
 function Dust({ raceRef }: { raceRef: React.MutableRefObject<RaceState> }) {
@@ -895,10 +1191,10 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
       )
       look = new THREE.Vector3(player.x + Math.sin(player.heading) * 22, player.y + 3.2, player.z + Math.cos(player.heading) * 22)
     } else {
-      const back = 6.4 + player.speed * 0.04 + (player.nitroTier > 0 ? 1.1 : 0)
+      const back = 5.5 + player.speed * 0.035 + (player.nitroTier > 0 ? 1.35 : 0)
       desired = new THREE.Vector3(
         player.x - Math.sin(player.heading) * back,
-        player.y + 3.35 + player.speed * 0.01,
+        player.y + 2.35 + player.speed * 0.008,
         player.z - Math.cos(player.heading) * back,
       )
       look = new THREE.Vector3(
@@ -913,7 +1209,8 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
     camera.lookAt(look)
     if (camera instanceof THREE.PerspectiveCamera) {
       const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      const fov = preview ? 58 : 60 + Math.min(10, player.speed * 0.22) + (player.nitroTier === 2 ? 8 : player.nitroTier === 1 ? 5 : 0)
+      const fov = preview ? 58 : 58 + Math.min(12, player.speed * 0.28) + (player.nitroTier === 2 ? 12 : player.nitroTier === 1 ? 8 : 0)
+      camera.rotateZ(-player.steer * 0.045)
       if (!reduced && race.hitstop <= 0 && player.nitroTier === 2) {
         camera.position.x += Math.sin(state.clock.elapsedTime * 40) * 0.03
       }
@@ -975,7 +1272,7 @@ const GradeShader = {
     uniform float uSpeed;
     varying vec2 vUv;
     void main(){
-      vec2 dir = (vUv - 0.5) * 0.008 * uSpeed;
+      vec2 dir = (vUv - 0.5) * 0.028 * uSpeed;
       vec4 c = texture2D(tDiffuse, vUv) * 0.5;
       c += texture2D(tDiffuse, vUv + dir) * 0.25;
       c += texture2D(tDiffuse, vUv - dir) * 0.25;
@@ -985,7 +1282,8 @@ const GradeShader = {
       col.g *= 1.01;
       col.b *= 0.97;
       float vignette = smoothstep(1.15, 0.35, length(vUv - 0.5));
-      col *= mix(0.92, 1.0, vignette);
+      col *= mix(0.78, 1.0, vignette);
+      if (uSpeed > 0.72) col += vec3(0.04, 0.08, 0.16) * (uSpeed - 0.72);
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -1024,7 +1322,9 @@ function RacePost({
   useFrame(() => {
     if (!enabled) return
     const grade = composer.passes.find((pass) => pass instanceof ShaderPass && pass.uniforms.uSpeed) as ShaderPass | undefined
-    if (grade) grade.uniforms.uSpeed.value = Math.min(1, (raceRef.current.racers[0]?.speed ?? 0) / 32)
+    const rider = raceRef.current.racers[0]
+    const nitroBoost = rider?.nitroTier === 2 ? 0.45 : rider?.nitroTier === 1 ? 0.28 : 0
+    if (grade) grade.uniforms.uSpeed.value = Math.min(1.15, (rider?.speed ?? 0) / 28 + nitroBoost)
     composer.render()
   }, enabled ? 1 : 0)
   return null
@@ -1032,6 +1332,9 @@ function RacePost({
 
 function RaceTelemetry() {
   const { gl } = useThree()
+  useFrame(() => {
+    gl.info.reset()
+  })
   useFrame(() => {
     const previous = window.__SILLAGE__
     window.__SILLAGE__ = {
@@ -1066,12 +1369,13 @@ function RaceLoop({
   const acc = useRef(0)
   useFrame((_, dt) => {
     const race = raceRef.current
-    if (!paused && !preview) {
+    if (!paused && !preview && !race.ended) {
       const c = controlsRef.current
-      const steer = steerFromSides(c.left, c.right)
-      const throttle = c.throttle || (compact && !c.brake) ? 1 : 0
-      const nitro = c.boost
-      const drift = c.bouclier || (c.brake && Math.abs(steer) > 0.2)
+      const playerDone = race.racers[0].finished
+      const steer = playerDone ? 0 : steerFromSides(c.left, c.right)
+      const throttle = playerDone ? 0 : c.throttle || (compact && !c.brake) ? 1 : 0
+      const nitro = playerDone ? false : c.boost
+      const drift = playerDone ? false : c.bouclier || (c.brake && Math.abs(steer) > 0.2)
       const frame = Math.min(dt, 0.25)
       const steps = Math.max(1, Math.ceil(frame / (1 / 60)))
       const step = frame / steps
@@ -1097,17 +1401,26 @@ function RaceLoop({
       speed: player.speed,
       progress: player.progress,
       lap: player.lap,
+      nitro: player.nitro,
+      nitroTier: player.nitroTier,
     }
     onHud({
       place: order.findIndex((racer) => racer.player) + 1,
       total: race.racers.length,
       lap: Math.min(race.laps, Math.max(1, player.lap)),
       laps: race.laps,
-      time: race.time,
+      time: race.racers[0].finished ? race.racers[0].finishTime : race.time,
       speed: player.speed * 3.6,
       countdown: race.countdown,
-      ended: race.ended,
-      order: order.map((racer) => ({ name: racer.name, time: racer.finishTime || race.time, player: racer.player })),
+      ended: race.racers[0].finished,
+      playerFinished: race.racers[0].finished,
+      order: raceResults(race).map((row) => ({
+        name: row.name,
+        time: row.time,
+        gap: row.gap,
+        finished: row.finished,
+        player: row.player,
+      })),
       map: race.racers.map((racer) => ({ x: racer.x, z: racer.z, player: racer.player })),
       heading: player.heading,
       nitro: player.nitro,
@@ -1147,6 +1460,11 @@ export function RaceCanvas({
     typeof window !== 'undefined' &&
     (window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches)
   const raceRef = useRef(createRace(trackId, bikeId, 4))
+  const [detail, setDetail] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDetail(true), 400)
+    return () => window.clearTimeout(timer)
+  }, [trackId, bikeId, resetToken])
   useEffect(() => {
     raceRef.current = createRace(trackId, bikeId, 4)
   }, [trackId, bikeId, resetToken])
@@ -1178,6 +1496,7 @@ export function RaceCanvas({
         gl.outputColorSpace = THREE.SRGBColorSpace
         gl.shadowMap.enabled = quality.shadows
         gl.shadowMap.type = THREE.PCFShadowMap
+      gl.info.autoReset = false
         reportLoadProgress(0.34, 'Moteur 3D')
       }}
     >
@@ -1188,12 +1507,14 @@ export function RaceCanvas({
       <Terrain trackId={trackId} segments={quality.terrainSeg} />
       <TrackRibbon trackId={trackId} />
       <Barriers trackId={trackId} compact={quality.id === 'basse'} />
-      <StartGate trackId={trackId} />
+      <StartMark trackId={trackId} />
       <WetPatch trackId={trackId} compact={quality.id !== 'haute'} />
-      <Scatter trackId={trackId} scale={quality.scatterScale} />
+      <Roadside trackId={trackId} scale={quality.scatterScale} />
+      {detail ? <Scatter trackId={trackId} scale={quality.scatterScale} /> : null}
       {racers.map((racer) => (
-        <BikeActor key={`${bikeId}-${racer.id}`} raceRef={raceRef} index={racer.id} />
+        detail || racer.player ? <BikeActor key={`${bikeId}-${racer.id}`} raceRef={raceRef} index={racer.id} /> : null
       ))}
+      <NitroFx raceRef={raceRef} />
       <Dust raceRef={raceRef} />
       <mesh position={[48, 52, -24]} rotation={[0.55, 0.15, 0.35]}>
         <planeGeometry args={[14, 80]} />
