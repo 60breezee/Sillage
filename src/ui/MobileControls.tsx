@@ -95,8 +95,14 @@ export function MobileControls({
       <div className="mobile-abilities">
         {race ? (
           <>
+            <button type="button" className="touch-btn small" data-mobile-control="drift" aria-label="Drift" {...bind('bouclier')}>
+              Drift
+            </button>
             <button type="button" className="touch-btn small" data-mobile-control="brake" aria-label="Frein" {...bind('brake')}>
               Frein
+            </button>
+            <button type="button" className="touch-btn small" data-mobile-control="nitro" aria-label="Nitro" {...bind('boost')}>
+              Nitro
             </button>
             <button type="button" className="touch-btn boost" data-mobile-control="throttle" {...bind('throttle')}>
               <span>Gaz</span>

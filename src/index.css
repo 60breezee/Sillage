@@ -368,6 +368,11 @@ canvas.minimap {
   letter-spacing: 0.04em;
 }
 
+.result-stars { display: flex; justify-content: center; gap: 6px; margin: 8px 0 12px; }
+.star { color: #d5dde6; font-size: 28px; transition: transform 180ms ease, color 180ms ease; }
+.star.on { color: #f0b429; transform: scale(1.08); }
+.podium-list li.me { font-weight: 700; }
+
 .podium-list {
   text-align: left;
   padding-left: 18px;
@@ -548,6 +553,58 @@ canvas.minimap {
   top: 0;
   height: 16px;
   background: linear-gradient(180deg, rgba(255, 59, 31, 0.7), transparent);
+}
+
+.nitro-gauge {
+  position: absolute;
+  left: 50%;
+  bottom: calc(18px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: min(280px, 46vw);
+  height: 16px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.88);
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(28, 48, 72, 0.12);
+}
+
+.nitro-gauge i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #146cff, #5aa2ff);
+}
+
+.nitro-gauge.perfect i { background: linear-gradient(90deg, #6d4dff, #b9a6ff); }
+
+.nitro-gauge .perfect-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 62%;
+  width: 16%;
+  background: rgba(255, 92, 64, 0.35);
+}
+
+.nitro-gauge span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  font-weight: 700;
+}
+
+.race-toast {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .speed-lines {

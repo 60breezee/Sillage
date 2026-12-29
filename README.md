@@ -26,7 +26,9 @@ Le menu hamburger regroupe le mode, le circuit, la moto, la qualité, le son, le
 
 ## Durées
 
-- Course : 3 tours, quel que soit le circuit pour l’instant.
+- Course : Circuit Solaire 3 tours, Col des Crêtes 2 tours, Canyon du Levant 4 tours.
+- Espace : nitro. Un second appui dans la fenêtre rouge déclenche le Perfect Nitro.
+- Maj ou Q, ou frein + virage : drift. Le drift, les sauts, les frôlements et l’aspiration rechargent le nitro.
 - Match 3v3 : 3:00.
 - Jeu libre : 4:00.
 

@@ -68,7 +68,7 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
       e.preventDefault()
       state.boost = true
     }
-    if (e.code === 'KeyQ') state.bouclier = true
+    if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.bouclier = true
     if (e.code === 'KeyE') state.emp = true
     if (e.code === 'KeyF') state.dash = true
     if (e.code === 'KeyC') state.lookRight = true
@@ -83,7 +83,7 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') state.throttle = false
     if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false
     if (e.code === 'Space') state.boost = false
-    if (e.code === 'KeyQ') state.bouclier = false
+    if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.bouclier = false
     if (e.code === 'KeyE') state.emp = false
     if (e.code === 'KeyF') state.dash = false
     if (e.code === 'KeyC') state.lookRight = false

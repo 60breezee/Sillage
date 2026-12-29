@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RaceHud as RaceHudState } from '../race/RaceCanvas'
 import { formatRaceTime } from '../race/sim'
 import { buildTrack, type TrackId } from '../race/tracks'
@@ -65,6 +65,14 @@ export function RaceHud({
         <span>{Math.round(hud.speed)} km/h</span>
       </div>
       <canvas ref={canvasRef} className="minimap" width={148} height={112} aria-label="Carte du circuit" />
+      <div className={`nitro-gauge ${hud.nitroTier === 2 ? 'perfect' : hud.nitroTier === 1 ? 'on' : ''}`} data-hud="nitro">
+        <i style={{ width: `${Math.max(0, Math.min(100, hud.nitro))}%` }} />
+        <b className="perfect-zone" />
+        <span>{hud.nitroTier === 2 ? 'PERFECT' : 'NITRO'}</span>
+      </div>
+      {hud.drifting ? <div className="race-toast">DRIFT</div> : null}
+      {hud.toast ? <div className="race-toast" data-hud="toast">{hud.toast}</div> : null}
+      {hud.nitroTier > 0 || hud.speed > 70 ? <div className="speed-lines" aria-hidden="true" /> : null}
       {countdown ? <div className="countdown-banner">{countdown}</div> : null}
       {paused ? <div className="pause-banner">Pause</div> : null}
     </div>
@@ -73,27 +81,51 @@ export function RaceHud({
 
 export function RacePodium({
   hud,
+  stars,
+  best,
   onReplay,
   onTrack,
   onBike,
 }: {
   hud: RaceHudState
+  stars: number
+  best: number | null
   onReplay: () => void
   onTrack: () => void
   onBike: () => void
 }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    setShown(0)
+    const timer = window.setInterval(() => {
+      setShown((value) => {
+        if (value >= stars) {
+          window.clearInterval(timer)
+          return value
+        }
+        return value + 1
+      })
+    }, 280)
+    return () => window.clearInterval(timer)
+  }, [stars])
   return (
     <div className="modal-backdrop">
-      <div className="modal" role="dialog" aria-labelledby="podium-titre">
-        <h2 id="podium-titre">Podium</h2>
+      <div className="modal results" role="dialog" aria-labelledby="podium-titre">
+        <h2 id="podium-titre">Résultats</h2>
+        <p className="result-stars" aria-label={`${stars} étoiles`}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <span key={index} className={index < shown ? 'star on' : 'star'}>★</span>
+          ))}
+        </p>
         <ol className="podium-list">
           {hud.order.map((rider, index) => (
-            <li key={rider.name}>
+            <li key={rider.name} className={rider.player ? 'me' : ''}>
               {index + 1}. {rider.name} · {formatRaceTime(rider.time)}
             </li>
           ))}
         </ol>
-        <button type="button" className="primary" onClick={onReplay}>Rejouer</button>
+        {best !== null ? <p className="modal-score">Record {formatRaceTime(best)}</p> : null}
+        <button type="button" className="primary" onClick={onReplay}>Course suivante</button>
         <button type="button" className="ghost" onClick={onTrack}>Changer de circuit</button>
         <button type="button" className="ghost" onClick={onBike}>Changer de moto</button>
       </div>

@@ -30,5 +30,7 @@ interface Window {
     speed: number
     progress: number
     lap: number
+    nitro?: number
+    nitroTier?: number
   }
 }

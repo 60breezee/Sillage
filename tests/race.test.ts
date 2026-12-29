@@ -46,6 +46,38 @@ describe('course', () => {
     expect(raceOrder(race)).toHaveLength(5)
   })
 
+  it('déclenche le nitro, le perfect et recharge en drift', () => {
+    const race = createRace('solaire', 'sport', 3)
+    race.countdown = 0
+    const player = race.racers[0]
+    player.nitro = 40
+    player.speed = 20
+    stepRace(race, { steer: 0, throttle: 1, brake: 0, nitro: true }, 1 / 60)
+    expect(player.nitroTier).toBe(1)
+    stepRace(race, { steer: 0, throttle: 1, brake: 0, nitro: false }, 1 / 60)
+    for (let i = 0; i < 24; i += 1) stepRace(race, { steer: 0, throttle: 1, brake: 0, nitro: false }, 1 / 60)
+    stepRace(race, { steer: 0, throttle: 1, brake: 0, nitro: true }, 1 / 60)
+    expect(player.nitroTier).toBe(2)
+    expect(player.perfects).toBe(1)
+    const before = player.nitro
+    player.nitroTier = 0
+    player.speed = 18
+    for (let i = 0; i < 30; i += 1) stepRace(race, { steer: 1, throttle: 1, brake: 1, drift: true }, 1 / 60)
+    expect(player.drifting).toBe(true)
+    expect(player.nitro).toBeGreaterThan(before - 1)
+    expect(player.driftMeters).toBeGreaterThan(4)
+  })
+
+  it('attribue des durées et des largeurs différentes selon le circuit', () => {
+    const solaire = createRace('solaire', 'sport', 3)
+    const cretes = createRace('cretes', 'sport', 3)
+    const canyon = createRace('canyon', 'sport', 3)
+    expect(solaire.laps).toBe(3)
+    expect(cretes.laps).toBe(2)
+    expect(canyon.laps).toBe(4)
+    expect(buildTrack('solaire').def.width).toBeGreaterThan(buildTrack('cretes').def.width + 2)
+  })
+
   it('laisse une ligne droite au gaz sans quitter la piste', () => {
     const race = createRace('solaire', 'sport', 3)
     const track = buildTrack('solaire')

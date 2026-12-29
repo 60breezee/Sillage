@@ -1,12 +1,14 @@
 import * as THREE from 'three'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js'
 
 const draco = new DRACOLoader()
 draco.setDecoderPath('/draco/')
 const gltfLoader = new GLTFLoader()
 gltfLoader.setDRACOLoader(draco)
+gltfLoader.setMeshoptDecoder(MeshoptDecoder)
 
 const gltfCache = new Map<string, Promise<GLTF>>()
 const textureCache = new Map<string, THREE.Texture>()

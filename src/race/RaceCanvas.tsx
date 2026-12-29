@@ -11,6 +11,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { steerFromSides, type ControlState } from '../input/controls'
+import { audioEngine } from '../audio/AudioEngine'
 import { fbm, hash2 } from './noise'
 import { createRace, raceOrder, stepRace, type RaceState } from './sim'
 import {
@@ -35,6 +36,14 @@ export interface RaceHud {
   order: Array<{ name: string; time: number; player: boolean }>
   map: Array<{ x: number; z: number; player: boolean }>
   heading: number
+  nitro: number
+  nitroTier: number
+  drifting: boolean
+  toast: string | null
+  perfectWindow: number
+  perfects: number
+  driftMeters: number
+  offroadTime: number
 }
 
 const LEAF_CARDS: Array<[number, number, number, number]> = [
@@ -512,12 +521,19 @@ function Scatter({ trackId, scale }: { trackId: TrackId; scale: number }) {
   useEffect(() => {
     let live = true
     beginLoadTask()
-    const files = [
-      { url: '/assets/env/models/tree-jacaranda.glb', count: Math.round(86 * scale), height: 9.8, gap: 13 },
-      { url: '/assets/env/models/bush-fern.glb', count: Math.round(78 * scale), height: 1.7, gap: 9 },
-      { url: '/assets/env/models/rock-boulder-1.glb', count: Math.round(30 * scale), height: track.def.rockiness > 0.5 ? 2.6 : 1.6, gap: 12 },
-      { url: '/assets/env/models/rock-boulder-2.glb', count: Math.round(26 * scale), height: track.def.rockiness > 0.5 ? 3 : 1.8, gap: 13 },
-    ]
+    const tree = track.def.scenery === 'pine' ? '/assets/env/models/tree-pine.glb' : '/assets/env/models/tree-jacaranda.glb'
+    const files = track.def.scenery === 'rock'
+      ? [
+          { url: '/assets/env/models/rock-boulder-1.glb', count: Math.round(48 * scale), height: 2.8, gap: 10 },
+          { url: '/assets/env/models/rock-boulder-2.glb', count: Math.round(42 * scale), height: 3.2, gap: 11 },
+          { url: '/assets/env/models/bush-fern.glb', count: Math.round(18 * scale), height: 1.2, gap: 12 },
+        ]
+      : [
+          { url: tree, count: Math.round((track.def.scenery === 'pine' ? 70 : 86) * scale), height: track.def.scenery === 'pine' ? 11.5 : 9.8, gap: track.def.scenery === 'pine' ? 11 : 13 },
+          { url: '/assets/env/models/bush-fern.glb', count: Math.round(78 * scale), height: 1.7, gap: 9 },
+          { url: '/assets/env/models/rock-boulder-1.glb', count: Math.round(30 * scale), height: track.def.rockiness > 0.5 ? 2.6 : 1.6, gap: 12 },
+          { url: '/assets/env/models/rock-boulder-2.glb', count: Math.round(26 * scale), height: track.def.rockiness > 0.5 ? 3 : 1.8, gap: 13 },
+        ]
     Promise.all(files.map((file) => loadGltf(file.url))).then((gltfs) => {
       if (!live) return
       const root = new THREE.Group()
@@ -626,6 +642,8 @@ function BikeActor({
         if (!(child instanceof THREE.Mesh)) return
         child.castShadow = true
         child.receiveShadow = true
+        const tris = child.geometry.index ? child.geometry.index.count / 3 : child.geometry.attributes.position.count / 3
+        child.userData.lodHide = tris < 180
         const mats = Array.isArray(child.material) ? child.material : [child.material]
         for (const mat of mats) {
           if (!(mat instanceof THREE.MeshStandardMaterial)) continue
@@ -658,9 +676,13 @@ function BikeActor({
     }
   }, [bikeId])
 
-  useFrame(() => {
+  useFrame(({ camera }) => {
     const racer = raceRef.current.racers[index]
     if (!group.current || !racer) return
+    const far = !racer.player && camera.position.distanceTo(group.current.position) > 28
+    group.current.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.userData.lodHide) child.visible = !far
+    })
     const track = buildTrack(raceRef.current.trackId)
     const normal = terrainNormal(track, racer.x, racer.z)
     group.current.position.set(racer.x, racer.y, racer.z)
@@ -873,7 +895,7 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
       )
       look = new THREE.Vector3(player.x + Math.sin(player.heading) * 22, player.y + 3.2, player.z + Math.cos(player.heading) * 22)
     } else {
-      const back = 6.4 + player.speed * 0.04
+      const back = 6.4 + player.speed * 0.04 + (player.nitroTier > 0 ? 1.1 : 0)
       desired = new THREE.Vector3(
         player.x - Math.sin(player.heading) * back,
         player.y + 3.35 + player.speed * 0.01,
@@ -890,7 +912,11 @@ function Chase({ raceRef, preview }: { raceRef: React.MutableRefObject<RaceState
     camera.position.copy(pos.current)
     camera.lookAt(look)
     if (camera instanceof THREE.PerspectiveCamera) {
-      const fov = preview ? 58 : 60 + Math.min(9, player.speed * 0.2)
+      const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const fov = preview ? 58 : 60 + Math.min(10, player.speed * 0.22) + (player.nitroTier === 2 ? 8 : player.nitroTier === 1 ? 5 : 0)
+      if (!reduced && race.hitstop <= 0 && player.nitroTier === 2) {
+        camera.position.x += Math.sin(state.clock.elapsedTime * 40) * 0.03
+      }
       camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 5))
       camera.updateProjectionMatrix()
     }
@@ -1004,6 +1030,24 @@ function RacePost({
   return null
 }
 
+function RaceTelemetry() {
+  const { gl } = useThree()
+  useFrame(() => {
+    const previous = window.__SILLAGE__
+    window.__SILLAGE__ = {
+      getHud: previous?.getHud ?? (() => ({ screen: 'course', remaining: 0, scoreBleu: 0, scoreRouge: 0, ended: false })),
+      getInfo: () => ({
+        triangles: gl.info.render.triangles,
+        calls: gl.info.render.calls,
+        geometries: gl.info.memory.geometries,
+        textures: gl.info.memory.textures,
+        dpr: gl.getPixelRatio(),
+      }),
+    }
+  })
+  return null
+}
+
 function RaceLoop({
   raceRef,
   controlsRef,
@@ -1025,13 +1069,21 @@ function RaceLoop({
     if (!paused && !preview) {
       const c = controlsRef.current
       const steer = steerFromSides(c.left, c.right)
-      const throttle = c.throttle || c.boost || (compact && !c.brake) ? 1 : 0
+      const throttle = c.throttle || (compact && !c.brake) ? 1 : 0
+      const nitro = c.boost
+      const drift = c.bouclier || (c.brake && Math.abs(steer) > 0.2)
       const frame = Math.min(dt, 0.25)
       const steps = Math.max(1, Math.ceil(frame / (1 / 60)))
       const step = frame / steps
       for (let i = 0; i < steps; i += 1) {
-        stepRace(race, { steer, throttle, brake: c.brake ? 1 : 0 }, step)
+        stepRace(race, { steer, throttle, brake: c.brake ? 1 : 0, nitro, drift }, step)
       }
+      const rider = race.racers[0]
+      audioEngine.setEngine(rider.speed, rider.nitroTier > 0, !paused && race.countdown <= 0)
+      if (race.events.some((event) => event.kind === 'perfect' || event.kind === 'nitro')) audioEngine.boost()
+      if (race.events.some((event) => event.kind === 'takedown')) audioEngine.takedown()
+    } else {
+      audioEngine.setEngine(0, false, false)
     }
     acc.current += dt
     if (acc.current < 0.08) return
@@ -1058,7 +1110,16 @@ function RaceLoop({
       order: order.map((racer) => ({ name: racer.name, time: racer.finishTime || race.time, player: racer.player })),
       map: race.racers.map((racer) => ({ x: racer.x, z: racer.z, player: racer.player })),
       heading: player.heading,
+      nitro: player.nitro,
+      nitroTier: player.nitroTier,
+      drifting: player.drifting,
+      toast: race.events.at(-1)?.text ?? null,
+      perfectWindow: player.perfectWindow,
+      perfects: player.perfects,
+      driftMeters: player.driftMeters,
+      offroadTime: player.offroadTime,
     })
+    if (race.events.length) race.events = []
   })
   return null
 }
@@ -1123,7 +1184,7 @@ export function RaceCanvas({
       <Hdri light={quality.id === 'basse'} />
       <hemisphereLight args={['#f4f8fd', '#8ea56a', 0.95]} />
       <SunRig raceRef={raceRef} shadows={quality.shadows} shadowMap={quality.shadowMap} />
-      <fog attach="fog" args={['#d7e6f4', 170, 390]} />
+      <fog attach="fog" args={[buildTrack(trackId).def.fog, trackId === 'canyon' ? 120 : 170, trackId === 'cretes' ? 340 : 390]} />
       <Terrain trackId={trackId} segments={quality.terrainSeg} />
       <TrackRibbon trackId={trackId} />
       <Barriers trackId={trackId} compact={quality.id === 'basse'} />
@@ -1152,6 +1213,7 @@ export function RaceCanvas({
         onHud={onHud}
       />
       <RacePost raceRef={raceRef} compact={compact} enabled={quality.post !== 'none'} dpr={quality.dpr} />
+      <RaceTelemetry />
     </Canvas>
   )
 }

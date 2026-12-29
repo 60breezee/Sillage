@@ -16,7 +16,7 @@ export function Welcome({
   const track = TRACKS.find((item) => item.id === trackId) ?? TRACKS[0]
   const summary =
     playMode === 'course'
-      ? `${track.name} · 3 tours`
+      ? `${track.name} · ${track.laps} tours`
       : playMode === 'libre'
         ? `Jeu libre · ${formatClock(LIBRE_DURATION)}`
         : `Match 3v3 · ${formatClock(MATCH_DURATION)}`

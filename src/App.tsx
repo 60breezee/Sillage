@@ -5,6 +5,7 @@ import { bindKeyboard, createControlState } from './input/controls'
 import { reportLoadProgress } from './load/progress'
 import { readQualityPreference, resolveQuality, writeQualityPreference, type QualityId } from './perf/quality'
 import type { BikeId, TrackId } from './race/tracks'
+import { readProgress, recordRace, type RaceProgress } from './race/progress'
 import { EMPTY_MINIMAP, type HudSnapshot } from './ui/hudTypes'
 import type { RaceHud as RaceHudState } from './race/RaceCanvas'
 import { EndModal } from './ui/EndModal'
@@ -45,6 +46,8 @@ export default function App() {
   const [trackId, setTrackId] = useState<TrackId>('solaire')
   const [bikeId, setBikeId] = useState<BikeId>('sport')
   const [raceHud, setRaceHud] = useState<RaceHudState | null>(null)
+  const [progress, setProgress] = useState<RaceProgress>(() => readProgress())
+  const [resultStars, setResultStars] = useState(0)
   const [withBots, setWithBots] = useState(false)
   const [difficulty, setDifficulty] = useState<Difficulty>('normal')
   const [muted, setMuted] = useState(false)
@@ -55,6 +58,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD)
   const [resetToken, setResetToken] = useState(1)
   const [seed, setSeed] = useState(2026)
+  const recordedRef = useRef(false)
   const controlsRef = useRef(createControlState())
   const screenRef = useRef(screen)
   const menuRef = useRef(menuOpen)
@@ -136,6 +140,7 @@ export default function App() {
       controls.brake = false
       controls.boost = false
       setRaceHud(null)
+      recordedRef.current = false
       setResetToken((n) => n + 1)
       setScreen('race')
       return
@@ -187,7 +192,20 @@ export default function App() {
             preview={screen === 'menu'}
             controlsRef={controlsRef}
             quality={quality}
-            onHud={screen === 'race' ? setRaceHud : () => undefined}
+            onHud={screen === 'race' ? (hud) => {
+              setRaceHud(hud)
+              if (hud.ended && !recordedRef.current) {
+                recordedRef.current = true
+                const place = hud.order.findIndex((rider) => rider.player) + 1
+                const next = recordRace(trackId, place, hud.time, {
+                  perfects: hud.perfects,
+                  driftMeters: hud.driftMeters,
+                  offroadTime: hud.offroadTime,
+                })
+                setProgress(next)
+                setResultStars(next.stars[trackId] ?? 0)
+              }
+            } : () => undefined}
           />
         ) : (
           <GameCanvas
@@ -245,6 +263,8 @@ export default function App() {
           {raceHud?.ended ? (
             <RacePodium
               hud={raceHud}
+              stars={resultStars}
+              best={progress.best[trackId] ?? null}
               onReplay={() => startMatch('course')}
               onTrack={() => {
                 setScreen('menu')

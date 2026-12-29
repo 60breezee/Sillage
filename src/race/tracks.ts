@@ -10,10 +10,15 @@ export interface TrackDef {
   name: string
   blurb: string
   width: number
+  laps: number
   points: Array<[number, number, number]>
   banks: number[]
   hill: number
   rockiness: number
+  scenery: 'jacaranda' | 'pine' | 'rock'
+  sky: string
+  fog: string
+  ramps: number[]
 }
 
 export const TRACKS: TrackDef[] = [
@@ -21,7 +26,12 @@ export const TRACKS: TrackDef[] = [
     id: 'solaire',
     name: 'Circuit Solaire',
     blurb: 'Collines méditerranéennes, courbes rapides en dévers.',
-    width: 9.6,
+    width: 11.2,
+    laps: 3,
+    scenery: 'jacaranda',
+    sky: '#d7e6f4',
+    fog: '#d7e6f4',
+    ramps: [0.18, 0.46, 0.73],
     hill: 12,
     rockiness: 0.28,
     points: [
@@ -60,7 +70,12 @@ export const TRACKS: TrackDef[] = [
     id: 'cretes',
     name: 'Col des Crêtes',
     blurb: 'Montée, crête panoramique, épingles et descente.',
-    width: 9.2,
+    width: 7.8,
+    laps: 2,
+    scenery: 'pine',
+    sky: '#c5d5e4',
+    fog: '#b7c6d2',
+    ramps: [0.22, 0.58],
     hill: 13,
     rockiness: 0.52,
     points: [
@@ -95,7 +110,12 @@ export const TRACKS: TrackDef[] = [
     id: 'canyon',
     name: 'Canyon du Levant',
     blurb: 'Relief cassé, bosses et enchaînements en S.',
-    width: 9.0,
+    width: 8.6,
+    laps: 4,
+    scenery: 'rock',
+    sky: '#e7c7a4',
+    fog: '#d8b48c',
+    ramps: [0.16, 0.39, 0.62, 0.84],
     hill: 13,
     rockiness: 0.86,
     points: [
