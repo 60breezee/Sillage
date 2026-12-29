@@ -1,5 +1,5 @@
 import { DASH_COOLDOWN, EMP_COOLDOWN, SHIELD_COOLDOWN, formatClock } from '../game'
-import type { HudSnapshot } from '../render/GameCanvas'
+import type { HudSnapshot } from './hudTypes'
 import { Minimap } from './Minimap'
 
 function Power({
@@ -24,11 +24,9 @@ function Power({
 export function MatchHud({
   hud,
   paused,
-  onPause,
 }: {
   hud: HudSnapshot
   paused: boolean
-  onPause: () => void
 }) {
   const countdownLabel =
     hud.countdown > 0.05 ? String(Math.max(1, Math.ceil(hud.countdown))) : hud.countdown > 0 ? 'GO' : null
@@ -50,16 +48,6 @@ export function MatchHud({
       </div>
 
       <Minimap map={hud.minimap} />
-
-      <button
-        type="button"
-        className="pause-btn"
-        onClick={onPause}
-        aria-label={paused ? 'Reprendre' : 'Pause'}
-      >
-        <span />
-        <span />
-      </button>
 
       <div className="boost-hud" data-hud="energy">
         <div className="boost-track">

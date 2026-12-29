@@ -15,5 +15,13 @@ export default defineConfig({
     target: 'es2020',
     sourcemap: false,
     assetsInlineLimit: 0,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'three'
+          if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react'
+        },
+      },
+    },
   },
 })

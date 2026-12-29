@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { MinimapSnapshot } from '../render/GameCanvas'
+import type { MinimapSnapshot } from './hudTypes'
 
 export function Minimap({ map }: { map: MinimapSnapshot }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)

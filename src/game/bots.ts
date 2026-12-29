@@ -183,5 +183,5 @@ export function difficultyLabel(difficulty: Difficulty): string {
 export function difficultyHint(difficulty: Difficulty): string {
   if (difficulty === 'detente') return 'Adversaires prudents, peu agressifs.'
   if (difficulty === 'feroce') return 'Adversaires rapides, ils coupent et utilisent l’onde.'
-  return 'Match équilibré, premier à 30 ou meilleur score à 3:30.'
+  return 'Match équilibré, premier à 30 ou meilleur score à 3:00.'
 }

@@ -15,14 +15,22 @@ Puis ouvrir l’adresse locale affichée par Vite.
 
 ## Contrôles
 
-- **Flèches** ou **A / D** : virer
-- **Espace** : boost (jauge d’énergie)
-- **Q** : bouclier
-- **E** : onde EMP
-- **F** : dash
-- **Échap** ou **P** : pause
+- **Flèches** ou **A / D** : virer. La gauche fait tourner vers la gauche de l’écran.
+- **Course** : flèche haut ou Z / W pour accélérer, bas ou S pour freiner, **Espace** pour le boost.
+- **Match** : **Espace** boost, **Q** bouclier, **E** onde, **F** dash.
+- **Échap** ou **P** : pause.
 
-Sur mobile, le virage se fait en touchant la moitié gauche ou droite de l’écran, et les compétences restent en bas à droite.
+Sur mobile, la moitié gauche de l’écran vire à gauche et la moitié droite vire à droite. Les boutons d’action restent en bas à droite.
+
+Le menu hamburger regroupe le mode, le circuit, la moto, la qualité, le son, les commandes et la pause.
+
+## Durées
+
+- Course : Circuit Solaire 3 tours, Col des Crêtes 2 tours, Canyon du Levant 4 tours.
+- Espace : nitro. Un second appui dans la fenêtre rouge déclenche le Perfect Nitro.
+- Maj ou Q, ou frein + virage : drift. Le drift, les sauts, les frôlements et l’aspiration rechargent le nitro.
+- Match 3v3 : 3:00.
+- Jeu libre : 4:00.
 
 ## Scripts
 

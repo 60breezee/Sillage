@@ -30,17 +30,31 @@ export function createControlState(): ControlState {
   }
 }
 
+/**
+ * Cap 0 regarde +Z. La caméra de poursuite regarde dans le même sens :
+ * la gauche de l’écran est alors +X, ce qui correspond à une hausse de cap.
+ * Gauche doit donc produire un virage positif pour coller à ce que voit le joueur.
+ */
+export function steerFromSides(left: boolean, right: boolean): number {
+  let steer = 0
+  if (left) steer += 1
+  if (right) steer -= 1
+  return steer
+}
+
 export function readBikeInput(state: ControlState): BikeInput {
-  let turn = 0
-  if (state.left) turn -= 1
-  if (state.right) turn += 1
   return {
-    turn,
+    turn: steerFromSides(state.left, state.right),
     boost: state.boost,
     bouclier: state.bouclier,
     emp: state.emp,
     dash: state.dash,
   }
+}
+
+/** Moitié gauche de l’écran = gauche, moitié droite = droite. */
+export function touchSide(clientX: number, width: number): 'left' | 'right' {
+  return clientX < width * 0.5 ? 'left' : 'right'
 }
 
 export function bindKeyboard(state: ControlState, onPause: () => void): () => void {
@@ -54,10 +68,9 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
       e.preventDefault()
       state.boost = true
     }
-    if (e.code === 'KeyQ') state.bouclier = true
+    if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.bouclier = true
     if (e.code === 'KeyE') state.emp = true
     if (e.code === 'KeyF') state.dash = true
-    if (e.code === 'KeyZ') state.lookLeft = true
     if (e.code === 'KeyC') state.lookRight = true
     if (e.code === 'Escape' || e.code === 'KeyP') {
       state.pausePressed = true
@@ -70,10 +83,9 @@ export function bindKeyboard(state: ControlState, onPause: () => void): () => vo
     if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'KeyZ') state.throttle = false
     if (e.code === 'ArrowDown' || e.code === 'KeyS') state.brake = false
     if (e.code === 'Space') state.boost = false
-    if (e.code === 'KeyQ') state.bouclier = false
+    if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') state.bouclier = false
     if (e.code === 'KeyE') state.emp = false
     if (e.code === 'KeyF') state.dash = false
-    if (e.code === 'KeyZ') state.lookLeft = false
     if (e.code === 'KeyC') state.lookRight = false
   }
   window.addEventListener('keydown', down)

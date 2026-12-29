@@ -12,6 +12,15 @@ export interface RaceInput {
   steer: number
   throttle: number
   brake: number
+  nitro?: boolean
+  drift?: boolean
+}
+
+export type RaceEventKind = 'nitro' | 'perfect' | 'drift' | 'air' | 'land' | 'takedown' | 'frôlement' | 'aspiration'
+
+export interface RaceEvent {
+  kind: RaceEventKind
+  text: string
 }
 
 export interface Racer {
@@ -35,6 +44,23 @@ export interface Racer {
   finished: boolean
   finishTime: number
   wheelSpin: number
+  nitro: number
+  nitroTier: 0 | 1 | 2
+  nitroTime: number
+  nitroLatch: boolean
+  perfectWindow: number
+  drifting: boolean
+  velHeading: number
+  air: number
+  vy: number
+  trick: number
+  spin: number
+  slip: number
+  takedowns: number
+  perfects: number
+  driftMeters: number
+  offroadTime: number
+  rampLock: number
 }
 
 export interface RaceState {
@@ -44,6 +70,8 @@ export interface RaceState {
   laps: number
   racers: Racer[]
   ended: boolean
+  events: RaceEvent[]
+  hitstop: number
 }
 
 const STYLES: DriveStyle[] = ['agressif', 'technique', 'regulier']
@@ -88,9 +116,26 @@ export function createRace(trackId: TrackId, bike: BikeId, rivals = 4): RaceStat
       finished: false,
       finishTime: 0,
       wheelSpin: 0,
+      nitro: 28,
+      nitroTier: 0,
+      nitroTime: 0,
+      nitroLatch: false,
+      perfectWindow: 0,
+      drifting: false,
+      velHeading: Math.atan2(start.tx, start.tz),
+      air: 0,
+      vy: 0,
+      trick: 0,
+      spin: 0,
+      slip: 0,
+      takedowns: 0,
+      perfects: 0,
+      driftMeters: 0,
+      offroadTime: 0,
+      rampLock: 0,
     })
   }
-  return { trackId, time: 0, countdown: 3, laps: 3, racers, ended: false }
+  return { trackId, time: 0, countdown: 3, laps: track.def.laps, racers, ended: false, events: [], hitstop: 0 }
 }
 
 function curvatureAhead(trackId: TrackId, progress: number, look: number): number {
@@ -129,6 +174,8 @@ export function botInput(state: RaceState, racer: Racer): RaceInput {
     steer: Math.max(-1, Math.min(1, delta / 0.42)),
     throttle: racer.speed < targetSpeed ? 1 : 0.2,
     brake: racer.speed > targetSpeed + 1.4 ? 1 : 0,
+    nitro: racer.nitro > 40 && bend < 0.12 && racer.speed > 18,
+    drift: false,
   }
 }
 
@@ -154,13 +201,32 @@ function stepRacer(state: RaceState, racer: Racer, input: RaceInput, dt: number)
   const near = nearestSample(track, racer.x, racer.z)
   const onRoad = Math.abs(near.lateral) < track.def.width * 0.58
   const grip = onRoad ? 1 : 0.64
+  if (!onRoad) racer.offroadTime += dt
   racer.steer += (input.steer - racer.steer) * Math.min(1, dt * 8)
-  const accel = input.throttle * 15 * grip - input.brake * 22 - racer.speed * (onRoad ? 0.32 : 0.85)
-  racer.speed = Math.max(0, Math.min(onRoad ? 33 : 16, racer.speed + accel * dt))
-  const turn = racer.steer * (1.55 + racer.speed * 0.03) * grip
-  racer.heading = wrapAngle(racer.heading + turn * dt)
-  racer.x += Math.sin(racer.heading) * racer.speed * dt
-  racer.z += Math.cos(racer.heading) * racer.speed * dt
+  racer.rampLock = Math.max(0, racer.rampLock - dt)
+  racer.spin = Math.max(0, racer.spin - dt)
+  tickNitro(state, racer, input, dt)
+  const wantsDrift = Boolean(input.drift) || (input.brake > 0.2 && Math.abs(racer.steer) > 0.35 && racer.speed > 11)
+  racer.drifting = wantsDrift && racer.air <= 0 && racer.spin <= 0
+  const nitroBoost = racer.nitroTier === 2 ? 1.34 : racer.nitroTier === 1 ? 1.18 : 1
+  const cap = (onRoad ? 33 : 16) * nitroBoost
+  const accel = input.throttle * 15 * grip - input.brake * (racer.drifting ? 8 : 22) - racer.speed * (onRoad ? 0.32 : 0.85)
+  racer.speed = Math.max(0, Math.min(cap, racer.speed + accel * dt + (racer.nitroTier > 0 ? 10 * dt : 0)))
+  const turnGain = racer.drifting ? 2.35 : 1.55
+  const turn = racer.steer * (turnGain + racer.speed * 0.03) * grip * (racer.spin > 0 ? 0.2 : 1)
+  racer.heading = wrapAngle(racer.heading + turn * dt + (racer.spin > 0 ? 7 * dt : 0))
+  if (racer.drifting) {
+    racer.velHeading = wrapAngle(racer.velHeading + wrapAngle(racer.heading - racer.velHeading) * Math.min(1, dt * 3.2))
+    racer.driftMeters += racer.speed * dt
+    racer.nitro = Math.min(100, racer.nitro + 16 * Math.abs(racer.steer) * dt)
+  } else {
+    racer.velHeading = wrapAngle(racer.velHeading + wrapAngle(racer.heading - racer.velHeading) * Math.min(1, dt * 10))
+  }
+  const moveHeading = racer.drifting ? racer.velHeading : racer.heading
+  racer.x += Math.sin(moveHeading) * racer.speed * dt
+  racer.z += Math.cos(moveHeading) * racer.speed * dt
+  tickAir(state, racer, track, input, dt)
+  tickProximity(state, racer, dt)
 
   for (const other of state.racers) {
     if (other.id === racer.id || other.finished) continue
@@ -172,6 +238,13 @@ function stepRacer(state: RaceState, racer: Racer, input: RaceInput, dt: number)
       racer.x += (dx / dist) * push
       racer.z += (dz / dist) * push
       racer.speed *= 0.985
+      if (racer.player && racer.nitroTier > 0 && other.spin <= 0 && racer.speed > other.speed + 2) {
+        other.spin = 0.85
+        other.speed *= 0.55
+        racer.takedowns += 1
+        state.events.push({ kind: 'takedown', text: 'TAKEDOWN !' })
+        state.hitstop = 0.08
+      }
     }
   }
 
@@ -198,7 +271,8 @@ function stepRacer(state: RaceState, racer: Racer, input: RaceInput, dt: number)
     racer.z = after.sample.z + after.sample.tx * side * limit
     racer.speed *= 0.92
   }
-  racer.y = terrainHeight(track, racer.x, racer.z)
+  const ground = terrainHeight(track, racer.x, racer.z)
+  racer.y = ground + racer.air
   racer.wheelSpin += (racer.speed * dt) / 0.32
   racer.lateral = after.lateral
 
@@ -226,10 +300,107 @@ function stepRacer(state: RaceState, racer: Racer, input: RaceInput, dt: number)
   }
 }
 
+function tickNitro(state: RaceState, racer: Racer, input: RaceInput, dt: number): void {
+  const pressed = Boolean(input.nitro)
+  const edge = pressed && !racer.nitroLatch
+  racer.nitroLatch = pressed
+  racer.perfectWindow = Math.max(0, racer.perfectWindow - dt)
+  if (racer.nitroTier > 0) {
+    racer.nitroTime += dt
+    racer.nitro = Math.max(0, racer.nitro - (racer.nitroTier === 2 ? 28 : 18) * dt)
+    if (edge && racer.perfectWindow > 0 && racer.nitroTier === 1) {
+      racer.nitroTier = 2
+      racer.perfectWindow = 0
+      racer.perfects += 1
+      if (racer.player) state.events.push({ kind: 'perfect', text: 'PERFECT NITRO' })
+    }
+    const limit = racer.nitroTier === 2 ? 1.7 : 2.3
+    if (racer.nitro <= 0 || racer.nitroTime >= limit) {
+      racer.nitroTier = 0
+      racer.nitroTime = 0
+    }
+    return
+  }
+  if (edge && racer.nitro >= 16) {
+    racer.nitroTier = racer.nitro >= 96 ? 2 : 1
+    racer.nitroTime = 0
+    racer.perfectWindow = racer.nitroTier === 1 ? 0.72 : 0
+    if (racer.nitroTier === 2) racer.perfects += 1
+    if (racer.player) {
+      state.events.push({
+        kind: racer.nitroTier === 2 ? 'perfect' : 'nitro',
+        text: racer.nitroTier === 2 ? 'NITRO MAX' : 'NITRO',
+      })
+    }
+  }
+}
+
+function tickAir(
+  state: RaceState,
+  racer: Racer,
+  track: ReturnType<typeof buildTrack>,
+  input: RaceInput,
+  dt: number,
+): void {
+  if (racer.air > 0 || racer.vy > 0) {
+    if (racer.player && Math.abs(input.steer) > 0.4) racer.trick += input.steer * dt * 2.4
+    racer.vy -= 18 * dt
+    racer.air = Math.max(0, racer.air + racer.vy * dt)
+    racer.nitro = Math.min(100, racer.nitro + 12 * dt)
+    if (racer.air <= 0) {
+      racer.vy = 0
+      const clean = Math.abs(racer.trick) > 0.45
+      if (racer.player) state.events.push({ kind: 'land', text: clean ? 'FIGURE + NITRO' : 'ATTERRISSAGE' })
+      if (clean) {
+        racer.nitro = Math.min(100, racer.nitro + 14)
+        racer.speed = Math.min(40, racer.speed + 3)
+      } else if (Math.abs(racer.trick) > 1.4) {
+        racer.speed *= 0.82
+      }
+      racer.trick = 0
+    }
+    return
+  }
+  if (racer.rampLock > 0 || racer.speed < 14) return
+  const along = racer.trackDist / Math.max(1, track.length)
+  for (const ramp of track.def.ramps) {
+    const delta = Math.abs(along - ramp)
+    if (delta < 0.012 || delta > 0.988) {
+      racer.vy = 6.4 + racer.speed * 0.04
+      racer.air = 0.05
+      racer.rampLock = 1.4
+      if (racer.player) state.events.push({ kind: 'air', text: 'SAUT' })
+      break
+    }
+  }
+}
+
+function tickProximity(state: RaceState, racer: Racer, dt: number): void {
+  racer.slip = Math.max(0, racer.slip - dt)
+  for (const other of state.racers) {
+    if (other.id === racer.id || other.finished) continue
+    const dx = other.x - racer.x
+    const dz = other.z - racer.z
+    const ahead = dx * Math.sin(racer.heading) + dz * Math.cos(racer.heading)
+    const side = dx * Math.cos(racer.heading) - dz * Math.sin(racer.heading)
+    if (ahead > 4 && ahead < 13 && Math.abs(side) < 1.6 && racer.speed > 16) {
+      racer.slip = 0.2
+      racer.nitro = Math.min(100, racer.nitro + 11 * dt)
+      racer.speed = Math.min(36, racer.speed + 4 * dt)
+    } else if (ahead > -1 && ahead < 3.2 && Math.abs(side) > 1.3 && Math.abs(side) < 2.5 && racer.speed > 14) {
+      racer.nitro = Math.min(100, racer.nitro + 18 * dt)
+    }
+  }
+}
+
 export function stepRace(state: RaceState, input: RaceInput, dt: number): void {
   if (state.ended) return
   if (state.countdown > 0) {
     state.countdown = Math.max(0, state.countdown - dt)
+    return
+  }
+  if (state.hitstop > 0) {
+    state.hitstop = Math.max(0, state.hitstop - dt)
     return
   }
   state.time += dt
@@ -237,7 +408,31 @@ export function stepRace(state: RaceState, input: RaceInput, dt: number): void {
     const command = racer.player ? input : botInput(state, racer)
     stepRacer(state, racer, command, dt)
   }
-  if (state.racers[0].finished) state.ended = true
+  if (state.racers.every((racer) => racer.finished)) state.ended = true
+}
+
+export interface RaceResultRow {
+  name: string
+  player: boolean
+  finished: boolean
+  time: number
+  gap: number
+}
+
+export function raceResults(state: RaceState): RaceResultRow[] {
+  const order = raceOrder(state)
+  const leader = order[0]
+  const leaderTime = leader?.finished ? leader.finishTime : state.time
+  return order.map((racer) => {
+    const time = racer.finished ? racer.finishTime : state.time
+    return {
+      name: racer.name,
+      player: racer.player,
+      finished: racer.finished,
+      time,
+      gap: Math.max(0, time - leaderTime),
+    }
+  })
 }
 
 export function raceOrder(state: RaceState): Racer[] {

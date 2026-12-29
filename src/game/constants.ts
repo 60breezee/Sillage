@@ -21,7 +21,8 @@ export const TRAIL_CAPACITY = 220
 export const OWN_TRAIL_GRACE = 1.05
 export const OWN_TRAIL_SKIP = 8
 
-export const MATCH_DURATION = 210
+export const MATCH_DURATION = 180
+export const LIBRE_DURATION = 240
 export const MATCH_COUNTDOWN = 3
 export const WIN_SCORE = 30
 export const RESPAWN_DELAY = 2
